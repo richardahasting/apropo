@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import tomllib
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 CONFIG_NAME = ".codemap.toml"
 
@@ -55,6 +55,15 @@ def find_config(start: Path) -> Path | None:
     return None
 
 
+def _inside_repo(value: str, what: str, config_path: Path) -> str:
+    """Reject absolute paths and ``..``: the config may come from an untrusted repo,
+    and codemap runs automatically at session start."""
+    p = PurePosixPath(value.replace("\\", "/"))
+    if p.is_absolute() or ".." in p.parts or (value[1:2] == ":"):
+        raise ConfigError(f"{config_path}: {what} must be a relative path inside the repo, got {value!r}")
+    return value
+
+
 def load_config(path: Path) -> Config:
     """Parse and validate a config file. Raises ConfigError on any problem."""
     try:
@@ -85,15 +94,21 @@ def load_config(path: Path) -> Config:
         exclude = raw.get("exclude", [])
         if not isinstance(exclude, list) or not all(isinstance(g, str) for g in exclude):
             raise ConfigError(f"{path}: [[source]] #{i} exclude must be a list of glob strings")
+        _inside_repo(src_path, f"[[source]] #{i} path", path)
         sources.append(Source(path=src_path, language=language, exclude=tuple(exclude)))
 
     output = data.get("output", {})
     check = data.get("check", {})
+    output_dir = output.get("dir", ".codemap")
+    if not isinstance(output_dir, str) or PurePosixPath(output_dir) == PurePosixPath("."):
+        # "." would put generated files (and stale-file deletion) in the repo root.
+        raise ConfigError(f"{path}: [output] dir must name a subdirectory, got {output_dir!r}")
+    _inside_repo(output_dir, "[output] dir", path)
     return Config(
         root=path.parent.resolve(),
         project_name=name.strip(),
         sources=tuple(sources),
-        output_dir=output.get("dir", ".codemap"),
+        output_dir=output_dir,
         max_index_lines=int(output.get("max_index_lines", 300)),
         min_type_coverage=float(check.get("min_type_coverage", 0.90)),
     )

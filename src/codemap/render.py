@@ -11,11 +11,12 @@ from __future__ import annotations
 import json
 import os
 import re
+import tempfile
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
-from codemap.config import Config
+from codemap.config import Config, ConfigError
 from codemap.model import NO_SUMMARY
 
 INDEX_NAME = "INDEX.md"
@@ -23,11 +24,38 @@ JSON_NAME = "codemap.json"
 JSON_FORMAT = 1
 
 
+def ensure_real_dir(root: Path, directory: Path) -> None:
+    """Create ``directory`` under ``root``, refusing if any part of the way is a symlink.
+
+    A repo can commit a symlink at ``.codemap`` or ``.codemap/cache``; following
+    it would let a cloned repo make codemap write or delete files anywhere.
+    """
+    rel = directory.relative_to(root)  # ValueError if outside: a bug, not user input
+    current = root
+    for part in rel.parts:
+        current = current / part
+        if current.is_symlink():
+            raise ConfigError(f"refusing to write through symlink {current}")
+        if current.exists() and not current.is_dir():
+            raise ConfigError(f"{current} exists and is not a directory")
+        current.mkdir(exist_ok=True)
+
+
 def write_atomic(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    """Write via a fresh temp file in the same directory, then rename over ``path``.
+
+    mkstemp creates a new file with O_EXCL, so a planted file or symlink can't
+    redirect the write; the rename replaces a symlink at ``path`` itself rather
+    than following it. Callers must have checked the directory with ensure_real_dir.
+    """
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 
 
 def outputs_exist(out: Path) -> bool:
@@ -140,7 +168,7 @@ def render_index(config: Config, by_module: dict[str, list[dict]], files: dict[s
 
 def write_outputs(config: Config, types: list[dict]) -> None:
     out = config.output_path
-    out.mkdir(parents=True, exist_ok=True)
+    ensure_real_dir(config.root, out)
     gitignore = out / ".gitignore"
     if not gitignore.exists():
         # The map is generated and machine-local: keep it out of git without

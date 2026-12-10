@@ -58,6 +58,11 @@ def test_find_config_none(tmp_path):
         ('[project]\nname="x"\n[[source]]\npath="x"\nlanguage="cobol"', "not supported"),
         ('[project]\nname="x"\n[[source]]\nlanguage="java"', "needs a path"),
         ("[project\n", "invalid TOML"),
+        ('[project]\nname="x"\n[[source]]\npath="/etc"\nlanguage="java"', "relative path inside the repo"),
+        ('[project]\nname="x"\n[[source]]\npath="../other"\nlanguage="java"', "relative path inside the repo"),
+        ('[project]\nname="x"\n[[source]]\npath="s"\nlanguage="java"\n[output]\ndir="/tmp/x"', "inside the repo"),
+        ('[project]\nname="x"\n[[source]]\npath="s"\nlanguage="java"\n[output]\ndir="a/../../x"', "inside the repo"),
+        ('[project]\nname="x"\n[[source]]\npath="s"\nlanguage="java"\n[output]\ndir="."', "must name a subdirectory"),
     ],
 )
 def test_invalid_configs(tmp_path, text, message):

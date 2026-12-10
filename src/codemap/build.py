@@ -202,6 +202,7 @@ def build(config: Config, *, force: bool = False) -> BuildResult:
         render.write_outputs(config, all_types)
         result.wrote = True
     if result.wrote or fresh != cache:
+        render.ensure_real_dir(config.root, cache_path.parent)
         render.write_atomic(
             cache_path,
             json.dumps({"format": CACHE_FORMAT, "fingerprint": extract_fp,

@@ -204,3 +204,34 @@ def test_shorten_signature():
         "P(int a, Map<K, V> b, int c, int d, … 2 more)"
     )
     assert shorten_signature("Box<T>") == "Box<T>"
+
+
+# --- Safety: a cloned repo's config or contents must not make codemap write elsewhere. ---
+
+
+def test_symlinked_output_dir_is_refused(repo, tmp_path_factory):
+    elsewhere = tmp_path_factory.mktemp("elsewhere")
+    (repo / ".codemap").symlink_to(elsewhere)
+    with pytest.raises(Exception, match="symlink"):
+        build(config_for(repo))
+    assert list(elsewhere.iterdir()) == []
+
+
+def test_symlinked_cache_dir_is_refused(repo, tmp_path_factory):
+    elsewhere = tmp_path_factory.mktemp("elsewhere")
+    (repo / ".codemap").mkdir()
+    (repo / ".codemap" / "cache").symlink_to(elsewhere)
+    with pytest.raises(Exception, match="symlink"):
+        build(config_for(repo))
+    assert list(elsewhere.iterdir()) == []
+
+
+def test_planted_temp_file_symlink_is_not_followed(repo, tmp_path_factory):
+    victim = tmp_path_factory.mktemp("victim") / "precious.txt"
+    victim.write_text("keep me")
+    (repo / ".codemap").mkdir()
+    for name in ("INDEX.md.tmp", ".INDEX.md.tmp", "INDEX.md"):
+        (repo / ".codemap" / name).symlink_to(victim)
+    build(config_for(repo))
+    assert victim.read_text() == "keep me"
+    assert not (repo / ".codemap" / "INDEX.md").is_symlink()  # replaced, not followed
