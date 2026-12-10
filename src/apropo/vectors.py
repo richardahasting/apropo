@@ -1,4 +1,4 @@
-"""The vector index: one unit vector per catalog entry, cached under ``.codemap/cache/``.
+"""The vector index: one unit vector per catalog entry, cached under ``.apropo/cache/``.
 
 Each embedder gets its own file (``vectors-<id hash>.npz``), so switching
 between Ollama and the local model never mixes incompatible vectors, and
@@ -6,7 +6,7 @@ switching back finds the old ones still there. Inside, vectors are keyed by a
 hash of the entry's embedding text: an entry whose name and summary didn't
 change is never re-embedded, and identical texts share one vector.
 
-The file is read with ``allow_pickle=False``. ``.codemap/`` sits inside a repo
+The file is read with ``allow_pickle=False``. ``.apropo/`` sits inside a repo
 that may be hostile, and a pickled array in a planted file would run code.
 Anything unreadable is treated as empty, so a bad file costs a re-embed, never
 a failure.
@@ -24,9 +24,9 @@ from pathlib import Path
 
 import numpy as np
 
-from codemap.config import Config
-from codemap.embed import Embedder
-from codemap.render import ensure_real_dir
+from apropo.config import Config
+from apropo.embed import Embedder
+from apropo.render import ensure_real_dir
 
 CACHE_DIR = "cache"
 FORMAT = 1

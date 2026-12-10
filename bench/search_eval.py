@@ -1,11 +1,11 @@
-"""Score `codemap search` on a fixed query set: is a right answer in the top K, and how high?
+"""Score `apropo search` on a fixed query set: is a right answer in the top K, and how high?
 
-Run from a directory with a .codemap.toml whose map the queries were written for:
+Run from a directory with a .apropo.toml whose map the queries were written for:
 
-    python /path/to/codemap/bench/search_eval.py /path/to/codemap/bench/toodoo-queries.json
+    python /path/to/apropo/bench/search_eval.py /path/to/apropo/bench/toodoo-queries.json
 
-It uses codemap's own ranking code and the embedder from your user settings,
-so the numbers describe what `codemap search` does, not a re-implementation.
+It uses apropo's own ranking code and the embedder from your user settings,
+so the numbers describe what `apropo search` does, not a re-implementation.
 Use it before and after changing the embedding text, the model, or the
 keyword weights. Compare runs against the same map: summaries added to the
 code in between move the numbers too.
@@ -17,13 +17,13 @@ import json
 import sys
 from pathlib import Path
 
-from codemap.build import build
-from codemap.cli import make_embedder
-from codemap import vectors
-from codemap.config import find_config, load_config
-from codemap.render import load_catalog
-from codemap.search import candidates, search, vector_search
-from codemap.settings import load_embedder_settings
+from apropo.build import build
+from apropo.cli import make_embedder
+from apropo import vectors
+from apropo.config import find_config, load_config
+from apropo.render import load_catalog
+from apropo.search import candidates, search, vector_search
+from apropo.settings import load_embedder_settings
 
 K = 5
 
@@ -50,7 +50,7 @@ def main() -> int:
     embedder = make_embedder(load_embedder_settings())
     loaded = vectors.matrix(config, [c.text for c in cands], embedder.id) if embedder else None
     if embedder and loaded.matrix is None:
-        print(f"vector index incomplete ({loaded.missing} missing): run `codemap embed` first")
+        print(f"vector index incomplete ({loaded.missing} missing): run `apropo embed` first")
         return 1
 
     for field in ("query", "outsider"):

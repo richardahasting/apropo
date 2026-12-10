@@ -1,4 +1,4 @@
-"""``codemap check``: the coverage gate and the new-code rule, against real git repos."""
+"""``apropo check``: the coverage gate and the new-code rule, against real git repos."""
 
 import subprocess
 import textwrap
@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from codemap.build import language_of
-from codemap.check import CheckResult, Missing, format_result
-from codemap.cli import main
-from codemap.config import load_config
+from apropo.build import language_of
+from apropo.check import CheckResult, Missing, format_result
+from apropo.cli import main
+from apropo.config import load_config
 
 DOCUMENTED = '''\
 package app;
@@ -42,7 +42,7 @@ def repo(tmp_path, monkeypatch):
     """A git repo whose main branch has one Java class with an undocumented legacy method."""
     root = tmp_path / "repo"
     root.mkdir()
-    write(root, ".codemap.toml", '''\
+    write(root, ".apropo.toml", '''\
         [project]
         name = "demo"
 
@@ -53,7 +53,7 @@ def repo(tmp_path, monkeypatch):
         path = "src"
         language = "java"
     ''')
-    write(root, ".gitignore", ".codemap/\n")
+    write(root, ".gitignore", ".apropo/\n")
     write(root, "src/app/Old.java", DOCUMENTED)
     git(root, "init", "-q", "-b", "main")
     git(root, "add", "-A")
@@ -156,7 +156,7 @@ def test_option_like_base_ref_is_refused(repo, capsys):
 
 
 def test_unparseable_files_fail_the_check(repo, capsys, monkeypatch):
-    import codemap.cli as cli
+    import apropo.cli as cli
 
     real = cli.build
 
@@ -171,11 +171,11 @@ def test_unparseable_files_fail_the_check(repo, capsys, monkeypatch):
 
 
 def test_config_root_below_git_top(tmp_path, monkeypatch, capsys):
-    # A .codemap.toml in a subdirectory of the git repo: paths are relative to the config root.
+    # A .apropo.toml in a subdirectory of the git repo: paths are relative to the config root.
     top = tmp_path / "mono"
     root = top / "svc"
     root.mkdir(parents=True)
-    write(root, ".codemap.toml", '[project]\nname = "svc"\n\n[[source]]\npath = "src"\nlanguage = "java"\n')
+    write(root, ".apropo.toml", '[project]\nname = "svc"\n\n[[source]]\npath = "src"\nlanguage = "java"\n')
     write(root, "src/app/Old.java", DOCUMENTED)
     write(top, "other/Elsewhere.java", "public class Elsewhere {}\n")
     git(top, "init", "-q", "-b", "main")
@@ -191,7 +191,7 @@ def test_config_root_below_git_top(tmp_path, monkeypatch, capsys):
 
 
 def test_language_of_matches_discover_rules(repo):
-    config = load_config(repo / ".codemap.toml")
+    config = load_config(repo / ".apropo.toml")
     assert language_of(config, "src/app/Old.java") == "java"
     assert language_of(config, "src/app/readme.md") is None
     assert language_of(config, "elsewhere/Old.java") is None
@@ -202,8 +202,8 @@ def test_language_of_matches_discover_rules(repo):
 def test_github_annotations():
     r = CheckResult(10, 5, 0.9, [Missing("src/A.java", 7, "A.run()")], base="main")
     out = format_result(r, github=True)
-    assert "::error file=src/A.java,line=7,title=codemap::A.run() has no doc comment summary" in out
-    assert "::error title=codemap::type coverage 50% is below the 90% minimum" in out
+    assert "::error file=src/A.java,line=7,title=apropo::A.run() has no doc comment summary" in out
+    assert "::error title=apropo::type coverage 50% is below the 90% minimum" in out
     assert "::error" not in format_result(r)
 
 

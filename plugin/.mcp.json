@@ -1,7 +1,7 @@
 {
   "mcpServers": {
-    "codemap": {
-      "command": "codemap",
+    "apropo": {
+      "command": "apropo",
       "args": ["mcp"]
     }
   }

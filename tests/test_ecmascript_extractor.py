@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from codemap.extract import extract_file, extract_source, grammar_for
+from apropo.extract import extract_file, extract_source, grammar_for
 from golden import assert_golden, extract_tree
 
 FIXTURES = Path(__file__).parent / "fixtures"

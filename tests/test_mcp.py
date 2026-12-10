@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from codemap import cli
-from codemap.mcp import call_search, handle, serve
+from apropo import cli
+from apropo.mcp import call_search, handle, serve
 
 FIXTURES = Path(__file__).parent / "fixtures" / "java" / "src"
 
@@ -14,7 +14,7 @@ FIXTURES = Path(__file__).parent / "fixtures" / "java" / "src"
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
     shutil.copytree(FIXTURES, tmp_path / "src")
-    (tmp_path / ".codemap.toml").write_text(
+    (tmp_path / ".apropo.toml").write_text(
         '[project]\nname = "demo"\n\n[[source]]\npath = "src"\nlanguage = "java"\n'
     )
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
@@ -30,7 +30,7 @@ def test_initialize_echoes_protocol_and_offers_tools():
     r = handle(request("initialize", {"protocolVersion": "2025-03-26"}))["result"]
     assert r["protocolVersion"] == "2025-03-26"
     assert r["capabilities"] == {"tools": {"listChanged": False}}
-    assert r["serverInfo"]["name"] == "codemap"
+    assert r["serverInfo"]["name"] == "apropo"
 
 
 def test_tools_list_has_only_search():
@@ -54,7 +54,7 @@ def test_search_tool_returns_hits(repo):
 def test_search_tool_without_config_is_a_tool_error(tmp_path, monkeypatch):
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
     text, is_error = call_search({"query": "anything"})
-    assert is_error and "no .codemap.toml" in text
+    assert is_error and "no .apropo.toml" in text
 
 
 @pytest.mark.parametrize("arguments", [{}, {"query": ""}, {"query": 5}])
@@ -64,7 +64,7 @@ def test_search_tool_rejects_a_bad_query(repo, arguments):
 
 
 def test_fallback_notes_reach_the_caller(repo, monkeypatch):
-    from codemap.embed import EmbedderUnavailable
+    from apropo.embed import EmbedderUnavailable
 
     class Down:
         id = "down"
@@ -111,4 +111,4 @@ def test_plugin_files_agree_with_the_server():
     agent = (plugin / "agents/reuse-scout.md").read_text()
     # Claude Code names plugin MCP tools mcp__plugin_<plugin>_<server>__<tool>.
     assert f"mcp__plugin_{name}_{next(iter(mcp))}__search" in agent
-    assert mcp["codemap"]["args"] == ["mcp"]
+    assert mcp["apropo"]["args"] == ["mcp"]

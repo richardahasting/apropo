@@ -1,7 +1,7 @@
 """Golden-file helper: compare extractor output with a checked-in JSON file.
 
 Regenerate after an intended change with:
-    CODEMAP_UPDATE_GOLDEN=1 .venv/bin/python -m pytest -q
+    APROPO_UPDATE_GOLDEN=1 .venv/bin/python -m pytest -q
 then review the diff of the .json file before committing it.
 """
 
@@ -12,7 +12,7 @@ import json
 import os
 from pathlib import Path
 
-from codemap.extract import extract_file
+from apropo.extract import extract_file
 
 
 def extract_tree(language: str, root: Path) -> list[dict]:
@@ -26,7 +26,7 @@ def extract_tree(language: str, root: Path) -> list[dict]:
 
 def assert_golden(actual: list[dict], golden_path: Path) -> None:
     text = json.dumps(actual, indent=2, ensure_ascii=False) + "\n"
-    if os.environ.get("CODEMAP_UPDATE_GOLDEN") == "1" or not golden_path.exists():
+    if os.environ.get("APROPO_UPDATE_GOLDEN") == "1" or not golden_path.exists():
         golden_path.write_text(text, encoding="utf-8")
         return
     expected = golden_path.read_text(encoding="utf-8")

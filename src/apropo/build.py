@@ -1,4 +1,4 @@
-"""``codemap build``: find source files, extract the changed ones, write ``.codemap/``.
+"""``apropo build``: find source files, extract the changed ones, write ``.apropo/``.
 
 Warm-build fast path (it runs at every session start, target under 1 s):
 a file whose mtime and size match the cache is reused without being read.
@@ -23,10 +23,10 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import codemap
-from codemap import render
-from codemap.config import Config, ConfigError
-from codemap.extract import grammar_for, extract_file, load_grammars
+import apropo
+from apropo import render
+from apropo.config import Config, ConfigError
+from apropo.extract import grammar_for, extract_file, load_grammars
 
 CACHE_RELPATH = "cache/files.json"
 CACHE_FORMAT = 1
@@ -145,8 +145,8 @@ def _posix_rel(path: str, start: str) -> str:
 
 
 def _fingerprint(*relpaths: str) -> str:
-    """Hash of codemap's own source files (globs allowed), relative to the package."""
-    package = Path(codemap.__file__).parent
+    """Hash of apropo's own source files (globs allowed), relative to the package."""
+    package = Path(apropo.__file__).parent
     h = hashlib.blake2b(digest_size=16)
     for path in sorted(p for rel in relpaths for p in package.glob(rel)):
         h.update(path.name.encode())

@@ -1,4 +1,4 @@
-"""Keyword search over ``codemap.json``: rank types and members by name and summary.
+"""Keyword search over ``apropo.json``: rank types and members by name and summary.
 
 Every type and every member is a candidate. Identifiers are split into words
 (``DateRangeFormatter`` -> date, range, formatter), so a query in plain words
@@ -23,7 +23,7 @@ import math
 import re
 from dataclasses import dataclass
 
-from codemap.model import NO_SUMMARY
+from apropo.model import NO_SUMMARY
 
 # Tuning knobs. Name matches dominate: the name is what the author chose to
 # call the thing, the summary is supporting evidence.
@@ -228,7 +228,7 @@ def vector_search(cands: list[Candidate], matrix, query_vector, limit: int = 10,
 
 
 def search(types: list[dict], terms: list[str], limit: int = 10) -> list[Hit]:
-    """Rank ``types`` (codemap.json's list) against ``terms``; best first, at most ``limit``."""
+    """Rank ``types`` (apropo.json's list) against ``terms``; best first, at most ``limit``."""
     query = query_words(terms)
     if not query:
         return []

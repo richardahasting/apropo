@@ -44,8 +44,8 @@ from pathlib import PurePosixPath
 
 from tree_sitter import Node
 
-from codemap.model import Member, TypeEntry
-from codemap.summary import summarize
+from apropo.model import Member, TypeEntry
+from apropo.summary import summarize
 
 _CLASS_KINDS = {
     "class_declaration": "class",

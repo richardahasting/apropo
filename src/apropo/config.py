@@ -1,4 +1,4 @@
-"""Load and validate ``.codemap.toml``, the file whose presence turns codemap on."""
+"""Load and validate ``.apropo.toml``, the file whose presence turns apropo on."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
-CONFIG_NAME = ".codemap.toml"
+CONFIG_NAME = ".apropo.toml"
 
 # Languages with an extractor. ``typescript`` also covers .tsx; ``javascript`` covers .jsx/.mjs/.cjs.
 SUPPORTED_LANGUAGES = frozenset({"java", "typescript", "javascript"})
@@ -32,7 +32,7 @@ class Config:
     root: Path
     project_name: str
     sources: tuple[Source, ...]
-    output_dir: str = ".codemap"
+    output_dir: str = ".apropo"
     max_index_lines: int = 300
     min_type_coverage: float = 0.90
     languages: frozenset[str] = field(init=False)
@@ -46,7 +46,7 @@ class Config:
 
 
 def find_config(start: Path) -> Path | None:
-    """Return the nearest ``.codemap.toml`` at or above ``start``, or None."""
+    """Return the nearest ``.apropo.toml`` at or above ``start``, or None."""
     start = start.resolve()
     for directory in (start, *start.parents):
         candidate = directory / CONFIG_NAME
@@ -62,7 +62,7 @@ def _normalized(value: str) -> PurePosixPath:
 
 def _inside_repo(value: str, what: str, config_path: Path) -> str:
     """Reject absolute paths and ``..``: the config may come from an untrusted repo,
-    and codemap runs automatically at session start."""
+    and apropo runs automatically at session start."""
     p = _normalized(value)
     if p.is_absolute() or ".." in p.parts or (value[1:2] == ":"):
         raise ConfigError(f"{config_path}: {what} must be a relative path inside the repo, got {value!r}")
@@ -80,7 +80,7 @@ def load_config(path: Path) -> Config:
         # The repo must not choose where its code gets sent: see settings.py.
         raise ConfigError(
             f"{path}: [embedder] can't be set in a repo's config; it belongs in the user's "
-            "~/.config/codemap/config.toml"
+            "~/.config/apropo/config.toml"
         )
 
     project = data.get("project", {})
@@ -111,7 +111,7 @@ def load_config(path: Path) -> Config:
 
     output = data.get("output", {})
     check = data.get("check", {})
-    output_dir = output.get("dir", ".codemap")
+    output_dir = output.get("dir", ".apropo")
     root = path.parent.resolve()
     if not isinstance(output_dir, str):
         raise ConfigError(f"{path}: [output] dir must be a string")

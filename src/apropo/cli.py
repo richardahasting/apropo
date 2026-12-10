@@ -1,4 +1,4 @@
-"""Command-line entry point: ``codemap <command>``."""
+"""Command-line entry point: ``apropo <command>``."""
 
 from __future__ import annotations
 
@@ -8,14 +8,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-from codemap import __version__
-from codemap.build import build
-from codemap.config import Config, ConfigError, find_config, load_config
-from codemap.extract import GrammarUnavailable, load_grammars
-from codemap.render import ensure_real_dir, load_catalog
-from codemap.search import candidates, entry_texts, format_hits, looks_like_identifier, search, vector_search
-from codemap.settings import load_embedder_settings, settings_path
-from codemap.stats import format_stats
+from apropo import __version__
+from apropo.build import build
+from apropo.config import Config, ConfigError, find_config, load_config
+from apropo.extract import GrammarUnavailable, load_grammars
+from apropo.render import ensure_real_dir, load_catalog
+from apropo.search import candidates, entry_texts, format_hits, looks_like_identifier, search, vector_search
+from apropo.settings import load_embedder_settings, settings_path
+from apropo.stats import format_stats
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -26,11 +26,11 @@ INLINE_EMBED_MAX = 256
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="codemap", description=__doc__)
-    parser.add_argument("--version", action="version", version=f"codemap {__version__}")
+    parser = argparse.ArgumentParser(prog="apropo", description=__doc__)
+    parser.add_argument("--version", action="version", version=f"apropo {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    build_cmd = sub.add_parser("build", help="generate or refresh .codemap/ (incremental)")
+    build_cmd = sub.add_parser("build", help="generate or refresh .apropo/ (incremental)")
     build_cmd.add_argument("--quiet", action="store_true",
                        help="hook mode: print one summary line, always exit 0")
     build_cmd.add_argument("--force", action="store_true", help="ignore the cache and rebuild everything")
@@ -57,18 +57,18 @@ def _build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     if args.command == "mcp":
-        # Runs in every session the plugin is enabled in, codemap repo or not:
+        # Runs in every session the plugin is enabled in, apropo repo or not:
         # it finds the config per call, not at startup.
-        from codemap.mcp import serve
+        from apropo.mcp import serve
         return serve()
 
     config_path = find_config(Path.cwd())
     if config_path is None:
-        # No config means codemap is off for this repo. The SessionStart hook
+        # No config means apropo is off for this repo. The SessionStart hook
         # relies on this being silent and successful under --quiet.
         if getattr(args, "quiet", False):
             return EXIT_OK
-        print("codemap: no .codemap.toml found here or in any parent directory", file=sys.stderr)
+        print("apropo: no .apropo.toml found here or in any parent directory", file=sys.stderr)
         return EXIT_USAGE
 
     quiet = getattr(args, "quiet", False)
@@ -87,15 +87,15 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "check":
             return _check(config, args.base)
     except (ConfigError, GrammarUnavailable) as e:
-        hint = " (run `codemap setup` while online)" if isinstance(e, GrammarUnavailable) else ""
+        hint = " (run `apropo setup` while online)" if isinstance(e, GrammarUnavailable) else ""
         if quiet:
             # Hook mode: one line on stdout, and never fail the session.
-            print(f"codemap: map not updated: {e}{hint}")
+            print(f"apropo: map not updated: {e}{hint}")
             return EXIT_OK
-        print(f"codemap: {e}{hint}", file=sys.stderr)
+        print(f"apropo: {e}{hint}", file=sys.stderr)
         return EXIT_USAGE if isinstance(e, ConfigError) else EXIT_FAILED
 
-    print(f"codemap: '{args.command}' is not implemented yet ({config.project_name})", file=sys.stderr)
+    print(f"apropo: '{args.command}' is not implemented yet ({config.project_name})", file=sys.stderr)
     return EXIT_FAILED
 
 
@@ -107,18 +107,18 @@ def _build(config: Config, *, quiet: bool, force: bool) -> int:
     if quiet:
         # Lead with search: reading module files by hand is keyword matching,
         # and misses code described in other words (acceptance runs, 2026-12-10).
-        line = (f"codemap: {result.types} types indexed ({coverage}% summarized). "
-                f"Before creating a new class or method, run `codemap search <what it does>`; "
+        line = (f"apropo: {result.types} types indexed ({coverage}% summarized). "
+                f"Before creating a new class or method, run `apropo search <what it does>`; "
                 f"overview in {index}.")
         if result.errors:
-            line += f" ({len(result.errors)} files failed; run `codemap build` for details.)"
+            line += f" ({len(result.errors)} files failed; run `apropo build` for details.)"
         print(line)
         return EXIT_OK
-    print(f"codemap: {result.files} files ({result.parsed} parsed, {result.reused} cached) "
+    print(f"apropo: {result.files} files ({result.parsed} parsed, {result.reused} cached) "
           f"in {result.seconds:.2f}s: {result.types} types, {coverage}% summarized"
           f"{'' if result.wrote else ', unchanged'} -> {index}")
     if background:
-        print(f"codemap: embedding {background} entries in the background (or run `codemap embed`)")
+        print(f"apropo: embedding {background} entries in the background (or run `apropo embed`)")
     for path, message in result.errors[:10]:
         print(f"  failed: {path}: {message}", file=sys.stderr)
     if len(result.errors) > 10:
@@ -128,18 +128,18 @@ def _build(config: Config, *, quiet: bool, force: bool) -> int:
 
 def _setup(config: Config) -> int:
     grammars = load_grammars(config.languages)
-    print(f"codemap: grammars ready: {', '.join(grammars)}")
+    print(f"apropo: grammars ready: {', '.join(grammars)}")
     settings = load_embedder_settings()
     embedder = make_embedder(settings)
     if embedder is None:
-        print("codemap: embedder off: search uses keyword ranking. For vector search, set\n"
+        print("apropo: embedder off: search uses keyword ranking. For vector search, set\n"
               f"  [embedder] kind = \"ollama\" (with url) or \"local\" in {settings_path()},\n"
-              "  and for local: pip install 'codemap[local]'")
+              "  and for local: pip install 'apropo[local]'")
         return EXIT_OK
     try:
-        print(f"codemap: embedder ready: {embedder.check()} (from {settings.source})")
+        print(f"apropo: embedder ready: {embedder.check()} (from {settings.source})")
     except _unavailable() as e:
-        print(f"codemap: embedder not usable: {e}", file=sys.stderr)
+        print(f"apropo: embedder not usable: {e}", file=sys.stderr)
         return EXIT_FAILED
     return EXIT_OK
 
@@ -155,12 +155,12 @@ def _fresh_catalog(config: Config, notes: list[str] | None = None) -> dict | Non
     try:
         result = build(config)
         if result.errors:
-            _note(f"{len(result.errors)} files failed to parse; run `codemap build` for details", notes)
+            _note(f"{len(result.errors)} files failed to parse; run `apropo build` for details", notes)
     except GrammarUnavailable as e:
         _note(f"map not refreshed: {e}", notes)
     catalog = load_catalog(config.output_path)
     if catalog is None:
-        _note("no usable map; run `codemap build`", notes)
+        _note("no usable map; run `apropo build`", notes)
     return catalog
 
 
@@ -168,24 +168,24 @@ def make_embedder(settings):
     """The configured embedder, or None. Imported late: it pulls in numpy (~0.1 s)."""
     if settings.kind == "none":
         return None
-    from codemap.embed import make_embedder as make
+    from apropo.embed import make_embedder as make
     return make(settings)
 
 
 def _vectors():
-    from codemap import vectors
+    from apropo import vectors
     return vectors
 
 
 def _unavailable():
-    from codemap.embed import EmbedderUnavailable
+    from apropo.embed import EmbedderUnavailable
     return EmbedderUnavailable
 
 
 def _note(message: str, notes: list[str] | None = None) -> None:
     """Tell the reader why something degraded: on stderr, or into ``notes`` for the MCP server."""
     if notes is None:
-        print(f"codemap: {message}", file=sys.stderr)
+        print(f"apropo: {message}", file=sys.stderr)
     else:
         notes.append(message)
 
@@ -205,7 +205,7 @@ def _embedder_for(settings):
 
 
 def _start_embed_if_needed(config: Config) -> int:
-    """Start ``codemap embed`` in the background if the vector index is behind.
+    """Start ``apropo embed`` in the background if the vector index is behind.
 
     Returns how many entries it will embed (0: nothing started). Runs inside
     the SessionStart hook, so it never raises and never waits.
@@ -230,7 +230,7 @@ def _spawn_embed(config: Config) -> None:
     try:
         # -P: don't put the working directory (the repo, possibly hostile) on sys.path.
         subprocess.Popen(
-            [sys.executable, "-P", "-m", "codemap", "embed", "--quiet"],
+            [sys.executable, "-P", "-m", "apropo", "embed", "--quiet"],
             cwd=config.root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=log,
             start_new_session=True,
         )
@@ -282,7 +282,7 @@ def run_search(config: Config, terms: list[str], limit: int = 10, *,
     if hits is None:
         hits = search(catalog["types"], terms, limit=limit)
     if not hits:
-        return f"codemap: nothing matches {' '.join(terms)!r}"
+        return f"apropo: nothing matches {' '.join(terms)!r}"
     return format_hits(hits)
 
 
@@ -295,23 +295,23 @@ def _search(config: Config, terms: list[str], limit: int, *, keyword_only: bool 
 
 
 def _check(config: Config, base_ref: str | None) -> int:
-    from codemap.check import GitError, format_result, run_check
+    from apropo.check import GitError, format_result, run_check
 
     result = build(config)
     if result.errors:
         # A gate that silently skipped unparseable files would pass code it never read.
-        print(f"codemap check: FAILED: {len(result.errors)} files could not be parsed", file=sys.stderr)
+        print(f"apropo check: FAILED: {len(result.errors)} files could not be parsed", file=sys.stderr)
         for path, message in result.errors[:10]:
             print(f"  {path}: {message}", file=sys.stderr)
         return EXIT_FAILED
     catalog = load_catalog(config.output_path)
     if catalog is None:
-        print("codemap check: FAILED: no usable map after building", file=sys.stderr)
+        print("apropo check: FAILED: no usable map after building", file=sys.stderr)
         return EXIT_FAILED
     try:
         outcome = run_check(config, catalog, base_ref)
     except GitError as e:
-        print(f"codemap check: {e}", file=sys.stderr)
+        print(f"apropo check: {e}", file=sys.stderr)
         return EXIT_USAGE
     print(format_result(outcome, github=os.environ.get("GITHUB_ACTIONS") == "true"))
     return EXIT_OK if outcome.ok else EXIT_FAILED
@@ -332,7 +332,7 @@ def _vector_status(config: Config, catalog: dict) -> str:
     except ConfigError as e:
         return f"\nVectors: settings error: {e}"
     if embedder is None:
-        return "\nVectors: off (keyword search only; see `codemap setup`)"
+        return "\nVectors: off (keyword search only; see `apropo setup`)"
     st = _vectors().state(config, entry_texts(catalog["types"]), embedder.id)
     return f"\nVectors: {embedder.id}, {st.total - st.missing} of {st.total} entries embedded"
 
@@ -344,13 +344,13 @@ def _embed(config: Config, *, quiet: bool) -> int:
     embedder = make_embedder(load_embedder_settings())
     if embedder is None:
         if not quiet:
-            print("codemap: the embedder is off (keyword search only); see `codemap setup`")
+            print("apropo: the embedder is off (keyword search only); see `apropo setup`")
         return EXIT_OK
     vectors = _vectors()
     with vectors.exclusive(config) as mine:
         if not mine:
             if not quiet:
-                print("codemap: another `codemap embed` is already running here")
+                print("apropo: another `apropo embed` is already running here")
             return EXIT_OK
         try:
             result = vectors.update(config, entry_texts(catalog["types"]), embedder)
@@ -358,6 +358,6 @@ def _embed(config: Config, *, quiet: bool) -> int:
             _note(f"embedding failed: {e}")
             return EXIT_FAILED
     if not quiet:
-        print(f"codemap: {result.embedded} of {result.total} entries embedded "
+        print(f"apropo: {result.embedded} of {result.total} entries embedded "
               f"in {result.seconds:.1f}s with {embedder.id}")
     return EXIT_OK

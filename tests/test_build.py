@@ -4,11 +4,11 @@ from pathlib import Path
 
 import pytest
 
-import codemap.build as build_mod
-from codemap.build import build, glob_to_regex
-from codemap.cli import main
-from codemap.config import load_config
-from codemap.render import module_filenames, shorten_signature, split_top_level
+import apropo.build as build_mod
+from apropo.build import build, glob_to_regex
+from apropo.cli import main
+from apropo.config import load_config
+from apropo.render import module_filenames, shorten_signature, split_top_level
 
 JAVA_FIXTURES = Path(__file__).parent / "fixtures" / "java" / "src"
 
@@ -27,17 +27,17 @@ exclude = ["**/Undocumented.java"]
 def repo(tmp_path):
     """A throwaway repo: the Java fixtures under src/, plus a config."""
     shutil.copytree(JAVA_FIXTURES, tmp_path / "src")
-    (tmp_path / ".codemap.toml").write_text(CONFIG)
+    (tmp_path / ".apropo.toml").write_text(CONFIG)
     return tmp_path
 
 
 def config_for(repo):
-    return load_config(repo / ".codemap.toml")
+    return load_config(repo / ".apropo.toml")
 
 
 def test_cold_build_writes_outputs(repo):
     result = build(config_for(repo))
-    out = repo / ".codemap"
+    out = repo / ".apropo"
     assert result.wrote and not result.errors
     assert result.files == 5  # Undocumented.java is excluded
     assert result.parsed == 5 and result.reused == 0
@@ -52,18 +52,18 @@ def test_cold_build_writes_outputs(repo):
     assert "- getName(): String — A documented getter is kept." in module
     assert "- count(): int\n" in module  # undocumented member: signature only
 
-    data = json.loads((out / "codemap.json").read_text())
+    data = json.loads((out / "apropo.json").read_text())
     assert data["module_files"] == {"com.example.shapes": "shapes.md"}
     assert len(data["types"]) == result.types
 
 
 def test_warm_build_parses_nothing_and_writes_nothing(repo):
     build(config_for(repo))
-    index_mtime = (repo / ".codemap" / "INDEX.md").stat().st_mtime_ns
+    index_mtime = (repo / ".apropo" / "INDEX.md").stat().st_mtime_ns
     result = build(config_for(repo))
     assert result.parsed == 0 and result.reused == 5
     assert not result.wrote
-    assert (repo / ".codemap" / "INDEX.md").stat().st_mtime_ns == index_mtime
+    assert (repo / ".apropo" / "INDEX.md").stat().st_mtime_ns == index_mtime
 
 
 def test_touched_but_unchanged_file_is_not_reparsed(repo):
@@ -80,7 +80,7 @@ def test_edited_file_is_reparsed(repo):
     color.write_text(color.read_text().replace("Primary display colors.", "Display colors."))
     result = build(config_for(repo))
     assert result.parsed == 1 and result.wrote
-    assert "Display colors." in (repo / ".codemap" / "shapes.md").read_text()
+    assert "Display colors." in (repo / ".apropo" / "shapes.md").read_text()
 
 
 def test_deleted_file_disappears_and_stale_module_file_is_removed(repo):
@@ -88,8 +88,8 @@ def test_deleted_file_disappears_and_stale_module_file_is_removed(repo):
     other.mkdir(parents=True)
     (other / "Thing.java").write_text("package org.other;\n/** A thing. */\npublic class Thing {}\n")
     build(config_for(repo))
-    out = repo / ".codemap"
-    names = json.loads((out / "codemap.json").read_text())["module_files"]
+    out = repo / ".apropo"
+    names = json.loads((out / "apropo.json").read_text())["module_files"]
     thing_file = names["org.other"]
     assert (out / thing_file).exists()
 
@@ -116,27 +116,27 @@ def test_extractor_change_reparses_everything(repo, monkeypatch):
 
 def test_corrupt_cache_means_cold_build_not_failure(repo):
     build(config_for(repo))
-    (repo / ".codemap" / "cache" / "files.json").write_text("{not json")
+    (repo / ".apropo" / "cache" / "files.json").write_text("{not json")
     result = build(config_for(repo))
     assert result.parsed == 5 and not result.errors
 
 
 def test_parallel_path_gives_same_output(repo, monkeypatch):
     serial = build(config_for(repo), force=True)
-    expected = json.loads((repo / ".codemap" / "codemap.json").read_text())["types"]
+    expected = json.loads((repo / ".apropo" / "apropo.json").read_text())["types"]
     monkeypatch.setattr(build_mod, "PARALLEL_THRESHOLD", 1)  # force the process pool
     parallel = build(config_for(repo), force=True)
     assert parallel.parsed == serial.parsed == 5
-    assert json.loads((repo / ".codemap" / "codemap.json").read_text())["types"] == expected
+    assert json.loads((repo / ".apropo" / "apropo.json").read_text())["types"] == expected
 
 
 def test_symlinked_source_dir(tmp_path):
     (tmp_path / "repo").mkdir()
     (tmp_path / "repo" / "src").symlink_to(JAVA_FIXTURES)
-    (tmp_path / "repo" / ".codemap.toml").write_text(CONFIG)
+    (tmp_path / "repo" / ".apropo.toml").write_text(CONFIG)
     result = build(config_for(tmp_path / "repo"))
     assert result.files == 5 and not result.errors
-    assert "src/com/example/shapes/Point.java" in (tmp_path / "repo" / ".codemap" / "shapes.md").read_text()
+    assert "src/com/example/shapes/Point.java" in (tmp_path / "repo" / ".apropo" / "shapes.md").read_text()
 
 
 def test_missing_source_dir_is_a_config_error(repo):
@@ -192,14 +192,14 @@ def test_cli_quiet_with_bad_config_still_exits_zero(repo, monkeypatch, capsys):
     shutil.rmtree(repo / "src")
     monkeypatch.chdir(repo)
     assert main(["build", "--quiet"]) == 0
-    assert capsys.readouterr().out.startswith("codemap: map not updated:")
+    assert capsys.readouterr().out.startswith("apropo: map not updated:")
 
 
 def test_cli_build_prints_hook_line(repo, monkeypatch, capsys):
     monkeypatch.chdir(repo)
     assert main(["build", "--quiet"]) == 0
     out = capsys.readouterr().out
-    assert out.startswith("codemap: ") and "types indexed" in out and ".codemap/INDEX.md" in out
+    assert out.startswith("apropo: ") and "types indexed" in out and ".apropo/INDEX.md" in out
 
 
 def test_split_top_level_ignores_nested_commas():
@@ -216,12 +216,12 @@ def test_shorten_signature():
     assert shorten_signature("Box<T>") == "Box<T>"
 
 
-# --- Safety: a cloned repo's config or contents must not make codemap write elsewhere. ---
+# --- Safety: a cloned repo's config or contents must not make apropo write elsewhere. ---
 
 
 def test_symlinked_output_dir_is_refused(repo, tmp_path_factory):
     elsewhere = tmp_path_factory.mktemp("elsewhere")
-    (repo / ".codemap").symlink_to(elsewhere)
+    (repo / ".apropo").symlink_to(elsewhere)
     with pytest.raises(Exception, match="symlink"):
         build(config_for(repo))
     assert list(elsewhere.iterdir()) == []
@@ -229,8 +229,8 @@ def test_symlinked_output_dir_is_refused(repo, tmp_path_factory):
 
 def test_symlinked_cache_dir_is_refused(repo, tmp_path_factory):
     elsewhere = tmp_path_factory.mktemp("elsewhere")
-    (repo / ".codemap").mkdir()
-    (repo / ".codemap" / "cache").symlink_to(elsewhere)
+    (repo / ".apropo").mkdir()
+    (repo / ".apropo" / "cache").symlink_to(elsewhere)
     with pytest.raises(Exception, match="symlink"):
         build(config_for(repo))
     assert list(elsewhere.iterdir()) == []
@@ -239,9 +239,9 @@ def test_symlinked_cache_dir_is_refused(repo, tmp_path_factory):
 def test_planted_temp_file_symlink_is_not_followed(repo, tmp_path_factory):
     victim = tmp_path_factory.mktemp("victim") / "precious.txt"
     victim.write_text("keep me")
-    (repo / ".codemap").mkdir()
+    (repo / ".apropo").mkdir()
     for name in ("INDEX.md.tmp", ".INDEX.md.tmp", "INDEX.md"):
-        (repo / ".codemap" / name).symlink_to(victim)
+        (repo / ".apropo" / name).symlink_to(victim)
     build(config_for(repo))
     assert victim.read_text() == "keep me"
-    assert not (repo / ".codemap" / "INDEX.md").is_symlink()  # replaced, not followed
+    assert not (repo / ".apropo" / "INDEX.md").is_symlink()  # replaced, not followed

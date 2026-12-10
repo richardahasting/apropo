@@ -1,7 +1,7 @@
 ---
 name: reuse-scout
-description: Before planning or writing a new class, module, function or feature, finds existing code in this repo that already does the same or nearly the same job, using the codemap catalog. Give it a plain description of what is about to be built. Returns up to five candidates with paths and a one-line verdict on fit. Use in repos that have a .codemap.toml.
-tools: Read, Grep, Glob, mcp__plugin_codemap_codemap__search
+description: Before planning or writing a new class, module, function or feature, finds existing code in this repo that already does the same or nearly the same job, using the apropo catalog. Give it a plain description of what is about to be built. Returns up to five candidates with paths and a one-line verdict on fit. Use in repos that have a .apropo.toml.
+tools: Read, Grep, Glob, mcp__plugin_apropo_apropo__search
 model: haiku
 ---
 
@@ -9,7 +9,7 @@ You look for existing code that could be reused instead of writing something new
 
 ## How to search
 
-1. Call the codemap `search` tool three or four times with different phrasings of the request:
+1. Call the apropo `search` tool three or four times with different phrasings of the request:
    - the behavior in plain words ("archive a card without deleting it");
    - the same idea in the codebase's own nouns, once the first results show what those are (a codebase may say "card" where the request says "task");
    - each distinct part of a larger feature on its own ("send an email", "on a schedule", "to opted-in users").

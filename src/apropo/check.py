@@ -1,4 +1,4 @@
-"""``codemap check``: the CI gate that keeps the map honest after the backfill.
+"""``apropo check``: the CI gate that keeps the map honest after the backfill.
 
 Two rules:
 
@@ -26,9 +26,9 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from codemap.build import language_of
-from codemap.config import Config
-from codemap.extract import extract_source, grammar_for
+from apropo.build import language_of
+from apropo.config import Config
+from apropo.extract import extract_source, grammar_for
 
 
 class GitError(Exception):
@@ -187,7 +187,7 @@ def _pct(x: float) -> str:
 
 
 def format_result(r: CheckResult, *, github: bool = False) -> str:
-    lines = [f"codemap check: {'passed' if r.ok else 'FAILED'}"]
+    lines = [f"apropo check: {'passed' if r.ok else 'FAILED'}"]
     verdict = "meets" if r.coverage_ok else "is below"
     lines.append(f"  type coverage {_pct(r.coverage)} ({r.summarized} of {r.types}) {verdict} "
                  f"the {_pct(r.minimum)} minimum")
@@ -200,15 +200,15 @@ def format_result(r: CheckResult, *, github: bool = False) -> str:
             lines.append(f"  every public type and method added since {r.base} has a summary")
     if not r.ok:
         lines.append("Fix: give each a doc comment whose first sentence says what it does "
-                     "(/codemap-backfill can help).")
+                     "(/apropo-backfill can help).")
         if not r.coverage_ok:
             lines.append("For an existing codebase, set [check] min_type_coverage to today's level "
-                         "in .codemap.toml and raise it as coverage grows.")
+                         "in .apropo.toml and raise it as coverage grows.")
     if github:
         for m in r.new_missing:
-            lines.append(f"::error file={m.path},line={m.line},title=codemap::"
+            lines.append(f"::error file={m.path},line={m.line},title=apropo::"
                          f"{m.title} has no doc comment summary")
         if not r.coverage_ok:
-            lines.append(f"::error title=codemap::type coverage {_pct(r.coverage)} is below "
+            lines.append(f"::error title=apropo::type coverage {_pct(r.coverage)} is below "
                          f"the {_pct(r.minimum)} minimum")
     return "\n".join(lines)

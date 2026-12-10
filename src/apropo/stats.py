@@ -1,11 +1,11 @@
-"""``codemap stats``: counts, coverage, and where the missing summaries are."""
+"""``apropo stats``: counts, coverage, and where the missing summaries are."""
 
 from __future__ import annotations
 
 import os
 from collections import Counter, defaultdict
 
-from codemap.extract import GRAMMARS
+from apropo.extract import GRAMMARS
 
 _LANGUAGE_BY_SUFFIX = {suffix: lang for lang, suffixes in GRAMMARS.items() for suffix in suffixes}
 WORST_MODULES = 10
@@ -29,7 +29,7 @@ def format_stats(catalog: dict, min_type_coverage: float) -> str:
     status = "meets" if not types or typed / len(types) >= min_type_coverage else "below"
 
     lines = [
-        f"codemap: {catalog.get('project', '?')} (generated {catalog.get('generated', '?')})",
+        f"apropo: {catalog.get('project', '?')} (generated {catalog.get('generated', '?')})",
         f"  types:   {len(types):>6}  {_pct(typed, len(types)):>4} summarized ({status} the {target}% target)",
         f"  members: {len(members):>6}  {_pct(membered, len(members)):>4} summarized",
     ]

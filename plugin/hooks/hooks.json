@@ -1,5 +1,5 @@
 {
-  "description": "Refresh the code map at session start and, in repos that use codemap, add the reuse rule to the session.",
+  "description": "Refresh the code map at session start and, in repos that use apropo, add the reuse rule to the session.",
   "hooks": {
     "SessionStart": [
       {

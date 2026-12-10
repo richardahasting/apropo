@@ -1,12 +1,12 @@
 {
-  "name": "codemap",
-  "description": "codemap: search the code you already have before writing new code.",
+  "name": "apropo",
+  "description": "apropo: search the code you already have before writing new code.",
   "owner": {
     "name": "Richard Hasting"
   },
   "plugins": [
     {
-      "name": "codemap",
+      "name": "apropo",
       "source": "./plugin",
       "description": "Search the code you already have before writing new code."
     }

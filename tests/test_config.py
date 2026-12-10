@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from codemap.config import ConfigError, find_config, load_config
+from apropo.config import ConfigError, find_config, load_config
 
 VALID = """
 [project]
@@ -23,7 +23,7 @@ max_index_lines = 200
 
 
 def write(tmp_path: Path, text: str) -> Path:
-    p = tmp_path / ".codemap.toml"
+    p = tmp_path / ".apropo.toml"
     p.write_text(text)
     return p
 
@@ -35,7 +35,7 @@ def test_load_valid_config(tmp_path):
     assert cfg.sources[1].exclude == ("**/*.test.ts",)
     assert cfg.max_index_lines == 200
     assert cfg.min_type_coverage == 0.90  # default
-    assert cfg.output_path == tmp_path.resolve() / ".codemap"
+    assert cfg.output_path == tmp_path.resolve() / ".apropo"
     assert cfg.languages == {"java", "typescript"}
 
 
@@ -43,7 +43,7 @@ def test_find_config_walks_up(tmp_path):
     write(tmp_path, VALID)
     nested = tmp_path / "a" / "b"
     nested.mkdir(parents=True)
-    assert find_config(nested) == (tmp_path / ".codemap.toml").resolve()
+    assert find_config(nested) == (tmp_path / ".apropo.toml").resolve()
 
 
 def test_find_config_none(tmp_path):

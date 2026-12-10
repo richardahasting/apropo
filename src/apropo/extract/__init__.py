@@ -14,9 +14,9 @@ from pathlib import Path
 import tree_sitter
 import tree_sitter_language_pack as tslp
 
-from codemap.extract.ecmascript import extract_ecmascript
-from codemap.extract.java import extract_java
-from codemap.model import TypeEntry
+from apropo.extract.ecmascript import extract_ecmascript
+from apropo.extract.java import extract_java
+from apropo.model import TypeEntry
 
 Extractor = Callable[[tree_sitter.Node, str], list[TypeEntry]]
 

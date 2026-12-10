@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from codemap.cli import main
-from codemap.search import query_words, search, stem, words
-from codemap.stats import format_stats
+from apropo.cli import main
+from apropo.search import query_words, search, stem, words
+from apropo.stats import format_stats
 
 
 def t(name, summary=None, kind="class", module="app", members=(), path=None, line=1):
@@ -110,7 +110,7 @@ FIXTURES = Path(__file__).parent / "fixtures" / "java" / "src"
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
     shutil.copytree(FIXTURES, tmp_path / "src")
-    (tmp_path / ".codemap.toml").write_text(
+    (tmp_path / ".apropo.toml").write_text(
         '[project]\nname = "demo"\n\n[[source]]\npath = "src"\nlanguage = "java"\n'
     )
     monkeypatch.chdir(tmp_path)
@@ -118,11 +118,11 @@ def repo(tmp_path, monkeypatch):
 
 
 def test_cli_search_builds_the_map_first(repo, capsys):
-    assert not (repo / ".codemap").exists()
+    assert not (repo / ".apropo").exists()
     assert main(["search", "shape", "area"]) == 0
     out = capsys.readouterr().out
     assert "src/com/example/shapes/" in out
-    assert (repo / ".codemap" / "codemap.json").exists()
+    assert (repo / ".apropo" / "apropo.json").exists()
 
 
 def test_cli_search_sees_a_file_added_after_the_first_build(repo, capsys):
@@ -143,7 +143,7 @@ def test_cli_search_no_match(repo, capsys):
 def test_cli_stats(repo, capsys):
     assert main(["stats"]) == 0
     out = capsys.readouterr().out
-    assert out.startswith("codemap: demo")
+    assert out.startswith("apropo: demo")
     assert "summarized" in out
 
 

@@ -1,9 +1,9 @@
-"""Write the catalog: ``INDEX.md``, one ``<module>.md`` per module, and ``codemap.json``.
+"""Write the catalog: ``INDEX.md``, one ``<module>.md`` per module, and ``apropo.json``.
 
 Every file is written atomically (temp file + rename), so a reader such as a
 session-start hook never sees a half-written map. Module files left over from a
 previous build are removed, but only files this module wrote before, as
-recorded in ``codemap.json``; nothing else in the directory is touched.
+recorded in ``apropo.json``; nothing else in the directory is touched.
 """
 
 from __future__ import annotations
@@ -16,19 +16,19 @@ from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
-from codemap.config import Config, ConfigError
-from codemap.model import NO_SUMMARY
+from apropo.config import Config, ConfigError
+from apropo.model import NO_SUMMARY
 
 INDEX_NAME = "INDEX.md"
-JSON_NAME = "codemap.json"
+JSON_NAME = "apropo.json"
 JSON_FORMAT = 1
 
 
 def ensure_real_dir(root: Path, directory: Path) -> None:
     """Create ``directory`` under ``root``, refusing if any part of the way is a symlink.
 
-    A repo can commit a symlink at ``.codemap`` or ``.codemap/cache``; following
-    it would let a cloned repo make codemap write or delete files anywhere.
+    A repo can commit a symlink at ``.apropo`` or ``.apropo/cache``; following
+    it would let a cloned repo make apropo write or delete files anywhere.
     """
     rel = directory.relative_to(root)  # ValueError if outside: a bug, not user input
     current = root
@@ -106,7 +106,7 @@ def _pct(part: int, whole: int) -> int:
     return round(100 * part / whole) if whole else 100
 
 
-# Headings show at most this many record components; codemap.json keeps them all.
+# Headings show at most this many record components; apropo.json keeps them all.
 MAX_HEADING_PARAMS = 4
 
 
@@ -165,7 +165,7 @@ def render_index(config: Config, by_module: dict[str, list[dict]], files: dict[s
         f"# {config.project_name} code map (generated {generated}, {_count(total)}, "
         f"{_pct(summarized, total)}% summarized)",
         "Before creating a class, interface, or public method, look here for one that already does the job. "
-        "Open a module file for its types and methods, or run `codemap search <terms>`.",
+        "Open a module file for its types and methods, or run `apropo search <terms>`.",
         "",
     ]
     entries = []
@@ -176,7 +176,7 @@ def render_index(config: Config, by_module: dict[str, list[dict]], files: dict[s
     room = config.max_index_lines - len(header)
     if len(entries) > room:
         hidden = len(entries) - (room - 1)
-        entries = entries[: room - 1] + [f"- … {hidden} more modules: see {JSON_NAME} or `codemap search`"]
+        entries = entries[: room - 1] + [f"- … {hidden} more modules: see {JSON_NAME} or `apropo search`"]
     return "\n".join(header + entries) + "\n"
 
 
@@ -219,7 +219,7 @@ def write_outputs(config: Config, types: list[dict]) -> None:
 
 
 def load_catalog(out: Path) -> dict | None:
-    """Read ``codemap.json``, or None if it is missing, unreadable, or another format."""
+    """Read ``apropo.json``, or None if it is missing, unreadable, or another format."""
     try:
         catalog = json.loads((out / JSON_NAME).read_text(encoding="utf-8"))
     except (OSError, ValueError):

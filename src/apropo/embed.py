@@ -5,8 +5,8 @@ Two kinds, chosen in the user's settings (see ``settings.py``):
 - ``OllamaEmbedder`` posts to an Ollama server's ``/api/embed``. Fast when the
   server has a GPU; needs the network.
 - ``LocalEmbedder`` runs an ONNX model in-process through fastembed (the
-  optional ``codemap[local]`` extra). Works anywhere; the model downloads once
-  into ``$XDG_CACHE_HOME/codemap/models``.
+  optional ``apropo[local]`` extra). Works anywhere; the model downloads once
+  into ``$XDG_CACHE_HOME/apropo/models``.
 
 Both sort texts by length before batching. Batches pad to their longest text,
 so mixing a one-line name with a long summary wastes most of the batch; sorting
@@ -24,7 +24,7 @@ from typing import Callable, Protocol
 
 import numpy as np
 
-from codemap.settings import EmbedderSettings
+from apropo.settings import EmbedderSettings
 
 # Some models are trained with a prefix that says which side of the search a
 # text is on. Matched by substring of the model name; (query, document).
@@ -107,13 +107,13 @@ class OllamaEmbedder:
 
     def check(self) -> str:
         """Confirm the server answers and has the model; return a one-line status."""
-        self.embed_query("codemap")
+        self.embed_query("apropo")
         return f"Ollama at {self.url}, model {self.model}"
 
 
 def model_cache_dir() -> Path:
     base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
-    return Path(base) / "codemap" / "models"
+    return Path(base) / "apropo" / "models"
 
 
 class LocalEmbedder:
@@ -130,7 +130,7 @@ class LocalEmbedder:
                 from fastembed import TextEmbedding
             except ImportError as e:
                 raise EmbedderUnavailable(
-                    "the local embedder is not installed: pip install 'codemap[local]'"
+                    "the local embedder is not installed: pip install 'apropo[local]'"
                 ) from e
             try:
                 self._model = TextEmbedding(self.model_name, cache_dir=str(model_cache_dir()))
@@ -147,7 +147,7 @@ class LocalEmbedder:
         return _normalize(next(iter(self._load().query_embed([text]))))
 
     def check(self) -> str:
-        self.embed_query("codemap")
+        self.embed_query("apropo")
         return f"local model {self.model_name} (cached in {model_cache_dir()})"
 
 

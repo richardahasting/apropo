@@ -28,8 +28,8 @@ import re
 
 from tree_sitter import Node
 
-from codemap.model import Member, TypeEntry
-from codemap.summary import summarize
+from apropo.model import Member, TypeEntry
+from apropo.summary import summarize
 
 # Which explicit visibilities count as API. Package-private (no modifier) and
 # private never do. Protected is included by decision (2026-12-10).

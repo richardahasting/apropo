@@ -7,5 +7,5 @@ __pycache__/
 build/
 dist/
 
-# codemap's own generated output, if it is ever run on itself
-.codemap/
+# apropo's own generated output, if it is ever run on itself
+.apropo/

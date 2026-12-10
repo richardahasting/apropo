@@ -4,7 +4,7 @@
 
 ## Verdict
 
-**Build our own, borrowing a few ideas.** Don't fork or wrap Aider. Aider's repo map does a different job from codemap. It gives a ranked, token-budgeted *excerpt of source lines* that are relevant to the files in the current chat. codemap needs a *complete catalog* of public API with *doc-comment summaries*, which an assistant searches before writing new code. The pieces codemap needs most (doc comments, visibility, a complete persisted catalog) are exactly what Aider leaves out.
+**Build our own, borrowing a few ideas.** Don't fork or wrap Aider. Aider's repo map does a different job from apropo. It gives a ranked, token-budgeted *excerpt of source lines* that are relevant to the files in the current chat. apropo needs a *complete catalog* of public API with *doc-comment summaries*, which an assistant searches before writing new code. The pieces apropo needs most (doc comments, visibility, a complete persisted catalog) are exactly what Aider leaves out.
 
 ## How Aider's repo map works
 
@@ -14,9 +14,9 @@
 4. **Fitting to the budget:** a binary search over the ranked tag list finds the largest prefix whose rendered output fits `map_tokens` (default 1024, multiplied by 8 when no files are in the chat), within 15%.
 5. **Rendering:** `grep_ast.TreeContext` prints the definition lines with their enclosing scopes and `⋮...` elisions, so the output is raw signatures in context.
 
-## Gaps for codemap's goals
+## Gaps for apropo's goals
 
-| codemap needs | Aider |
+| apropo needs | Aider |
 |---|---|
 | A one-line summary from the doc comment | **Ignores doc comments.** `Tag` has no doc field. The JS and Go queries capture `@doc`, but `get_tags_raw` throws away every capture except `name.definition.*` and `name.reference.*`. |
 | Public items only | **No visibility handling.** Private methods are tagged like public ones. |
@@ -27,9 +27,9 @@
 
 ## Worth borrowing
 
-- **Identifier weighting** (`get_ranked_tags`, lines 489-499): long camelCase or snake_case names count ×10, names starting with `_` count ×0.1, and names defined in more than 5 files count ×0.1. These are cheap, proven heuristics for ranking `codemap search` results.
+- **Identifier weighting** (`get_ranked_tags`, lines 489-499): long camelCase or snake_case names count ×10, names starting with `_` count ×0.1, and names defined in more than 5 files count ×0.1. These are cheap, proven heuristics for ranking `apropo search` results.
 - **Square-root damping of reference counts**, so heavily used names don't swamp everything else. If we ever add "used by N files" as a ranking signal, this applies.
-- **A cache that falls back instead of failing.** Aider had SQLite cache corruption in the field (issues #1308 and #1536) and now falls back to an in-memory dict. Lesson: make codemap's `cache/` plain JSON that can be thrown away and rebuilt. A corrupt cache should trigger a cold rebuild, never an error, especially inside a SessionStart hook.
+- **A cache that falls back instead of failing.** Aider had SQLite cache corruption in the field (issues #1308 and #1536) and now falls back to an in-memory dict. Lesson: make apropo's `cache/` plain JSON that can be thrown away and rebuilt. A corrupt cache should trigger a cold rebuild, never an error, especially inside a SessionStart hook.
 - **Truncating long lines** (100 characters) to defend against minified or generated files. Our `exclude` globs cover most of this, but a size or line-length guard is cheap.
 
 ## Spike: the parsing stack
@@ -39,7 +39,7 @@ I installed `tree-sitter-language-pack` (now **2.1.0**, MIT) with `tree-sitter` 
 1. **Version 2.x is a different API from what Aider and most tutorials use.** `get_parser()` is gone. `get_language(name)` still returns a standard `tree_sitter.Language`, so `tree_sitter.Parser(get_language("java"))` works. **Pin the version.**
 2. **Grammars download at first use** into `~/.cache/tree-sitter-language-pack/v2.1.0/` (about 25 MB after fetching Java and TypeScript, with a download lock and a manifest). The first Java parse took about 1.25 s, including the download. That means:
    - The first run needs network access. A SessionStart hook on a machine that's offline or blocks the network will fail the first time.
-   - codemap needs a prefetch step at install, something like `codemap setup` that fetches the grammars a config names, and the hook must fail quietly when grammars are missing.
+   - apropo needs a prefetch step at install, something like `apropo setup` that fetches the grammars a config names, and the hook must fail quietly when grammars are missing.
 3. **The pack's own `process()` extractor isn't good enough to wrap.** It returns `StructureItem`s with `name`, `signature`, `visibility`, `doc_comment` and `children`, which looks like exactly what we want. In practice:
    - **Java:** `doc_comment` was `None` for every Javadoc'd class and method, `visibility` was always `None`, and a nested `record` was missing.
    - **TypeScript:** it found a doc comment only on a non-exported class method. Every `export`ed class, function, const and interface came back with `doc_comment=None`.
@@ -47,7 +47,7 @@ I installed `tree-sitter-language-pack` (now **2.1.0**, MIT) with `tree-sitter` 
    - **Java:** the Javadoc `block_comment` is the immediate previous sibling of `class_declaration`, `method_declaration` and `record_declaration`, even with annotations, because annotations sit inside the declaration's `modifiers`. A `line_comment` in the same position must not count as a doc comment, so accept only `/**`.
    - **TypeScript:** for exported items the doc `comment` is the previous sibling of the **`export_statement`**, not of the declaration inside it. The declaration's previous sibling is the `export` keyword. That's almost certainly why the pack's extractor misses them. Rule: if the parent is an `export_statement`, look for the comment before the parent.
 
-These two adjacency rules belong in codemap's extraction code and in its fixture tests. Each language gets a small hand-written walker that knows its declaration node types, how it marks visibility and where its doc comments sit. tree-sitter queries alone can't express "previous sibling, unless wrapped in export," and visibility rules differ by language anyway.
+These two adjacency rules belong in apropo's extraction code and in its fixture tests. Each language gets a small hand-written walker that knows its declaration node types, how it marks visibility and where its doc comments sit. tree-sitter queries alone can't express "previous sibling, unless wrapped in export," and visibility rules differ by language anyway.
 
 ## Licensing
 

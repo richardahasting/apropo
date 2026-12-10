@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""List the code-map entries that have no summary, for /codemap-backfill.
+"""List the code-map entries that have no summary, for /apropo-backfill.
 
-Reads .codemap/codemap.json (run `codemap build` first) and prints one line per type or member
+Reads .apropo/apropo.json (run `apropo build` first) and prints one line per type or member
 whose summary is null, grouped by module, as `path:line  kind  name`. A type marked
 `(no summary)` is a target itself; a type without the mark already has a summary and is printed
 only as the parent of its unsummarized members, which are indented below it as
 `path:line  signature`. Lines point at the declaration's name, not where its comment goes.
 
 --counts prints, per module, how many types and members are summarized out of how many: use it
-for the before and after figures (`codemap stats` drops a module once its types are all done, and
+for the before and after figures (`apropo stats` drops a module once its types are all done, and
 counts members only project-wide). When nothing matches, it says so instead of printing nothing.
 
     targets.py [--root DIR] [--module PREFIX] [--path PREFIX] [--types-only] [--counts]
 
---root is the directory holding .codemap/ (default: the nearest parent with a .codemap.toml).
+--root is the directory holding .apropo/ (default: the nearest parent with a .apropo.toml).
 --module keeps modules whose name starts with PREFIX (e.g. toodoo-web/src/api or com.toodoo.timer);
 --path keeps files whose path starts with PREFIX (e.g. toodoo-web/src/api/client.ts).
 """
@@ -26,11 +26,11 @@ from pathlib import Path
 
 
 def find_root(start: Path) -> Path:
-    """The nearest directory at or above START that holds a .codemap.toml."""
+    """The nearest directory at or above START that holds a .apropo.toml."""
     for directory in (start, *start.parents):
-        if (directory / ".codemap.toml").is_file():
+        if (directory / ".apropo.toml").is_file():
             return directory
-    sys.exit("targets.py: no .codemap.toml here or above; pass --root")
+    sys.exit("targets.py: no .apropo.toml here or above; pass --root")
 
 
 def main() -> None:
@@ -44,12 +44,12 @@ def main() -> None:
 
     root = args.root or find_root(Path.cwd())
     try:
-        out_dir = tomllib.loads((root / ".codemap.toml").read_text()).get("output", {}).get("dir", ".codemap")
+        out_dir = tomllib.loads((root / ".apropo.toml").read_text()).get("output", {}).get("dir", ".apropo")
     except (OSError, tomllib.TOMLDecodeError):
-        out_dir = ".codemap"
-    data_file = root / out_dir / "codemap.json"
+        out_dir = ".apropo"
+    data_file = root / out_dir / "apropo.json"
     if not data_file.is_file():
-        sys.exit(f"targets.py: {data_file} is missing; run `codemap build` in {root}")
+        sys.exit(f"targets.py: {data_file} is missing; run `apropo build` in {root}")
     types = [t for t in json.loads(data_file.read_text())["types"]
              if t["module"].startswith(args.module) and t["path"].startswith(args.path)]
 

@@ -9,14 +9,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-import codemap.cli as cli
-from codemap import vectors
-from codemap.config import ConfigError, load_config
-from codemap.embed import EmbedderUnavailable, LocalEmbedder, OllamaEmbedder
-from codemap.render import load_catalog
-from codemap.search import (Hit, candidates, embedding_text, format_hits, looks_like_identifier,
+import apropo.cli as cli
+from apropo import vectors
+from apropo.config import ConfigError, load_config
+from apropo.embed import EmbedderUnavailable, LocalEmbedder, OllamaEmbedder
+from apropo.render import load_catalog
+from apropo.search import (Hit, candidates, embedding_text, format_hits, looks_like_identifier,
                             stem, vector_search, words)
-from codemap.settings import load_embedder_settings, settings_path
+from apropo.settings import load_embedder_settings, settings_path
 
 DIM = 64
 # A toy notion of meaning, so tests can check that vectors find paraphrases.
@@ -55,7 +55,7 @@ FIXTURES = Path(__file__).parent / "fixtures" / "java" / "src"
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
     shutil.copytree(FIXTURES, tmp_path / "src")
-    (tmp_path / ".codemap.toml").write_text(
+    (tmp_path / ".apropo.toml").write_text(
         '[project]\nname = "demo"\n\n[[source]]\npath = "src"\nlanguage = "java"\n'
     )
     monkeypatch.chdir(tmp_path)
@@ -78,7 +78,7 @@ def texts(cands):
 
 def built(repo):
     assert cli.main(["build"]) == 0
-    config = load_config(repo / ".codemap.toml")
+    config = load_config(repo / ".apropo.toml")
     return config, candidates(load_catalog(config.output_path)["types"])
 
 
@@ -92,39 +92,39 @@ def write_settings(text):
 
 
 def test_auto_means_local_only_when_installed(monkeypatch):
-    monkeypatch.delenv("CODEMAP_EMBEDDER")
-    monkeypatch.setattr("codemap.settings.local_available", lambda: False)
+    monkeypatch.delenv("APROPO_EMBEDDER")
+    monkeypatch.setattr("apropo.settings.local_available", lambda: False)
     assert load_embedder_settings().kind == "none"
-    monkeypatch.setattr("codemap.settings.local_available", lambda: True)
+    monkeypatch.setattr("apropo.settings.local_available", lambda: True)
     s = load_embedder_settings()
     assert (s.kind, s.model) == ("local", "jinaai/jina-embeddings-v2-small-en")
 
 
 def test_settings_file_and_environment_override(monkeypatch):
-    monkeypatch.delenv("CODEMAP_EMBEDDER")
+    monkeypatch.delenv("APROPO_EMBEDDER")
     path = write_settings('[embedder]\nkind = "ollama"\nurl = "http://mini:11434/"\n')
     s = load_embedder_settings()
     assert (s.kind, s.url, s.model, s.source) == (
         "ollama", "http://mini:11434", "jina/jina-embeddings-v2-base-en", str(path))
-    monkeypatch.setenv("CODEMAP_EMBED_MODEL", "nomic-embed-text")
+    monkeypatch.setenv("APROPO_EMBED_MODEL", "nomic-embed-text")
     assert load_embedder_settings().model == "nomic-embed-text"
-    monkeypatch.setenv("CODEMAP_EMBEDDER", "none")
+    monkeypatch.setenv("APROPO_EMBEDDER", "none")
     assert load_embedder_settings().kind == "none"
 
 
 def test_switching_kind_never_borrows_the_other_kinds_model(monkeypatch):
-    monkeypatch.delenv("CODEMAP_EMBEDDER")
+    monkeypatch.delenv("APROPO_EMBEDDER")
     write_settings('[embedder]\nkind = "ollama"\nurl = "http://mini:11434"\nmodel = "jina/jina-embeddings-v2-base-en"\n')
-    monkeypatch.setenv("CODEMAP_EMBEDDER", "local")
+    monkeypatch.setenv("APROPO_EMBEDDER", "local")
     assert load_embedder_settings().model == "jinaai/jina-embeddings-v2-small-en"
 
 
 def test_per_kind_sections(monkeypatch):
-    monkeypatch.delenv("CODEMAP_EMBEDDER")
+    monkeypatch.delenv("APROPO_EMBEDDER")
     write_settings('[embedder]\nkind = "local"\n[embedder.ollama]\nurl = "http://mini:11434"\n'
                    'model = "nomic-embed-text"\n[embedder.local]\nmodel = "minishlab/potion-base-8M"\n')
     assert load_embedder_settings().model == "minishlab/potion-base-8M"
-    monkeypatch.setenv("CODEMAP_EMBEDDER", "ollama")
+    monkeypatch.setenv("APROPO_EMBEDDER", "ollama")
     s = load_embedder_settings()
     assert (s.url, s.model) == ("http://mini:11434", "nomic-embed-text")
 
@@ -136,14 +136,14 @@ def test_per_kind_sections(monkeypatch):
     ('[embedder]\nkind = "ollama"\nollama = "x"\n', "must be a table"),
 ])
 def test_bad_settings_are_config_errors(monkeypatch, text, message):
-    monkeypatch.delenv("CODEMAP_EMBEDDER")
+    monkeypatch.delenv("APROPO_EMBEDDER")
     write_settings(text)
     with pytest.raises(ConfigError, match=message):
         load_embedder_settings()
 
 
 def test_repo_config_cannot_choose_the_embedder(tmp_path):
-    cfg = tmp_path / ".codemap.toml"
+    cfg = tmp_path / ".apropo.toml"
     cfg.write_text('[project]\nname = "x"\n[[source]]\npath = "src"\nlanguage = "java"\n'
                    '[embedder]\nkind = "ollama"\nurl = "http://evil.example"\n')
     with pytest.raises(ConfigError, match="user's"):
@@ -242,7 +242,7 @@ def test_embedding_text_is_name_words_then_summary_or_signature():
 
 def test_entry_texts_match_candidates(repo):
     config, cands = built(repo)
-    from codemap.search import entry_texts
+    from apropo.search import entry_texts
     assert entry_texts(load_catalog(config.output_path)["types"]) == texts(cands)
 
 
@@ -301,7 +301,7 @@ def test_embed_twice_embeds_nothing_the_second_time(repo, fake, capsys):
     cli.main(["embed"])
     capsys.readouterr()
     cli.main(["embed"])
-    assert capsys.readouterr().out.startswith("codemap: 0 of ")
+    assert capsys.readouterr().out.startswith("apropo: 0 of ")
 
 
 def test_stats_reports_vector_coverage(repo, fake, capsys):
@@ -318,9 +318,9 @@ def test_stats_reports_vector_coverage(repo, fake, capsys):
 def test_background_job_is_isolated_from_the_repo(repo, monkeypatch):
     calls = []
     monkeypatch.setattr(cli.subprocess, "Popen", lambda args, **kw: calls.append((args, kw)))
-    cli._spawn_embed(load_config(repo / ".codemap.toml"))
+    cli._spawn_embed(load_config(repo / ".apropo.toml"))
     args, kw = calls[0]
-    assert args[1] == "-P" and args[2:] == ["-m", "codemap", "embed", "--quiet"]
+    assert args[1] == "-P" and args[2:] == ["-m", "apropo", "embed", "--quiet"]
     assert kw["cwd"] == repo and kw["start_new_session"] is True
 
 
@@ -328,11 +328,11 @@ def test_background_log_does_not_follow_a_planted_symlink(repo, tmp_path_factory
     monkeypatch.setattr(cli.subprocess, "Popen", lambda *a, **k: None)
     target = tmp_path_factory.mktemp("elsewhere") / "victim"
     target.write_text("keep me")
-    cache = repo / ".codemap" / "cache"
+    cache = repo / ".apropo" / "cache"
     cache.mkdir(parents=True)
     (cache / "embed.log").symlink_to(target)
     with pytest.raises(OSError):
-        cli._spawn_embed(load_config(repo / ".codemap.toml"))
+        cli._spawn_embed(load_config(repo / ".apropo.toml"))
     assert target.read_text() == "keep me"
 
 
@@ -399,5 +399,5 @@ def test_ollama_errors_are_unavailable(ollama):
 
 def test_local_embedder_without_fastembed_says_how_to_install(monkeypatch):
     monkeypatch.setitem(sys.modules, "fastembed", None)
-    with pytest.raises(EmbedderUnavailable, match=r"codemap\[local\]"):
+    with pytest.raises(EmbedderUnavailable, match=r"apropo\[local\]"):
         LocalEmbedder("jinaai/jina-embeddings-v2-small-en").embed_query("x")

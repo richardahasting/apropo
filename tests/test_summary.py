@@ -1,6 +1,6 @@
 import pytest
 
-from codemap.summary import (
+from apropo.summary import (
     clean_doc_comment,
     cut_block_tags,
     first_sentence,

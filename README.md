@@ -1,5 +1,5 @@
-# codemap
-Give your AI coding assistant a map of the code it already wrote. codemap builds a compact, always-current catalog of a codebase's classes and methods from their own doc comments, so new work reuses what exists instead of quietly duplicating it. Multi-language, built on tree-sitter, with a Claude Code plugin.
+# apropo
+Give your AI coding assistant a map of the code it already wrote. apropo builds a compact, always-current catalog of a codebase's classes and methods from their own doc comments, so new work reuses what exists instead of quietly duplicating it. Multi-language, built on tree-sitter, with a Claude Code plugin.
 
 ## Status
 
@@ -13,17 +13,17 @@ Working prototype (M2): the CLI for Java, TypeScript and JavaScript, plus a Clau
    pip install -e '.[local]'     # [local] adds the embedded model for vector search; leave it off to use Ollama or keywords only
    ```
 
-   Or with pipx: `pipx install 'codemap[local] @ git+https://github.com/richardahasting/codemap'`.
+   Or with pipx: `pipx install 'apropo[local] @ git+https://github.com/richardahasting/apropo'`.
 
-2. **The Claude Code plugin**: a session-start hook, the reuse rule, the `reuse-scout` agent, a `search` MCP tool, and the `/codemap-backfill` skill.
+2. **The Claude Code plugin**: a session-start hook, the reuse rule, the `reuse-scout` agent, a `search` MCP tool, and the `/apropo-backfill` skill.
 
    ```
-   /plugin install codemap --marketplace richardahasting/codemap
+   /plugin install apropo --marketplace richardahasting/apropo
    ```
 
-   (On Claude Code before 2.1.275: `/plugin marketplace add richardahasting/codemap`, then `/plugin install codemap@codemap`.)
+   (On Claude Code before 2.1.275: `/plugin marketplace add richardahasting/apropo`, then `/plugin install apropo@apropo`.)
 
-3. **Turn it on for a repo** by adding `.codemap.toml` at its root:
+3. **Turn it on for a repo** by adding `.apropo.toml` at its root:
 
    ```toml
    [project]
@@ -39,11 +39,11 @@ Working prototype (M2): the CLI for Java, TypeScript and JavaScript, plus a Clau
    exclude = ["**/*.test.ts", "**/__generated__/**"]
    ```
 
-   Then run `codemap setup` once (downloads the grammars and checks the embedder) and `codemap build`. In repos without this file, codemap and the plugin do nothing.
+   Then run `apropo setup` once (downloads the grammars and checks the embedder) and `apropo build`. In repos without this file, apropo and the plugin do nothing.
 
 ## Vector search
 
-`codemap search` ranks by meaning when an embedder is configured. You choose it in `~/.config/codemap/config.toml` (never in the repo):
+`apropo search` ranks by meaning when an embedder is configured. You choose it in `~/.config/apropo/config.toml` (never in the repo):
 
 ```toml
 [embedder]
@@ -63,19 +63,19 @@ Without an embedder, search uses keyword ranking. See SPEC.md, "Vector search", 
 
 | Command | What it does |
 |---|---|
-| `codemap build [--quiet]` | Refresh `.codemap/` (incremental). `--quiet` is the hook mode. |
-| `codemap search <words> [-n N] [--keyword]` | Find existing types and methods by what they do. |
-| `codemap check [--base REF]` | CI gate: fail if type coverage is below `[check] min_type_coverage`, or if public types or methods added since the merge base with REF have no summary. |
-| `codemap stats` | Coverage by language, kind and module; vector index status. |
-| `codemap embed` | Bring the vector index up to date (the hook does this in the background). |
-| `codemap setup` | Download grammars and check the embedder. |
-| `codemap mcp` | The plugin's MCP server (stdio). |
+| `apropo build [--quiet]` | Refresh `.apropo/` (incremental). `--quiet` is the hook mode. |
+| `apropo search <words> [-n N] [--keyword]` | Find existing types and methods by what they do. |
+| `apropo check [--base REF]` | CI gate: fail if type coverage is below `[check] min_type_coverage`, or if public types or methods added since the merge base with REF have no summary. |
+| `apropo stats` | Coverage by language, kind and module; vector index status. |
+| `apropo embed` | Bring the vector index up to date (the hook does this in the background). |
+| `apropo setup` | Download grammars and check the embedder. |
+| `apropo mcp` | The plugin's MCP server (stdio). |
 
 ## CI
 
 ```yaml
-# .github/workflows/codemap.yml
-name: codemap
+# .github/workflows/apropo.yml
+name: apropo
 on: pull_request
 jobs:
   check:
@@ -87,8 +87,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install 'codemap @ git+https://github.com/richardahasting/codemap'
-      - run: codemap setup && codemap check --base origin/${{ github.base_ref }}
+      - run: pip install 'apropo @ git+https://github.com/richardahasting/apropo'
+      - run: apropo setup && apropo check --base origin/${{ github.base_ref }}
 ```
 
-Findings show as annotations on the pull request's diff. For an existing codebase, start `[check] min_type_coverage` at today's level (`codemap stats` shows it) and raise it as coverage grows.
+Findings show as annotations on the pull request's diff. For an existing codebase, start `[check] min_type_coverage` at today's level (`apropo stats` shows it) and raise it as coverage grows.

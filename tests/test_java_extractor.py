@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from codemap.extract import extract_file, extract_source
+from apropo.extract import extract_file, extract_source
 from golden import assert_golden, extract_tree
 
 FIXTURES = Path(__file__).parent / "fixtures" / "java"
@@ -106,7 +106,7 @@ def test_types_in_method_bodies_are_ignored():
 
 
 def test_undocumented_overrides_are_trimmed_documented_ones_kept():
-    from codemap.extract import extract_source
+    from apropo.extract import extract_source
 
     src = b'''package app;
 /** A thing. */

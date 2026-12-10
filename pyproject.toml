@@ -3,7 +3,7 @@ requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [project]
-name = "codemap"
+name = "apropo"
 version = "0.1.0.dev0"
 description = "A compact, searchable catalog of a codebase's public API, built from its own doc comments."
 readme = "README.md"
@@ -24,10 +24,10 @@ dev = ["pytest>=8"]
 local = ["fastembed>=0.9,<0.10"]
 
 [project.scripts]
-codemap = "codemap.cli:main"
+apropo = "apropo.cli:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/codemap"]
+packages = ["src/apropo"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

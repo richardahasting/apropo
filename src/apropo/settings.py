@@ -1,11 +1,11 @@
-"""User-level settings: which embedder ranks ``codemap search``.
+"""User-level settings: which embedder ranks ``apropo search``.
 
-These live outside the repo on purpose. ``.codemap.toml`` comes with the code,
+These live outside the repo on purpose. ``.apropo.toml`` comes with the code,
 and code can come from anyone; a repo that could set the embedder URL could
-make codemap post every summary in it to a server of its choosing, at session
+make apropo post every summary in it to a server of its choosing, at session
 start, without being asked. So the embedder is chosen only by the person
-running codemap: in ``$XDG_CONFIG_HOME/codemap/config.toml`` (default
-``~/.config/codemap/config.toml``), overridden by environment variables.
+running apropo: in ``$XDG_CONFIG_HOME/apropo/config.toml`` (default
+``~/.config/apropo/config.toml``), overridden by environment variables.
 
     [embedder]
     kind = "ollama"                    # "ollama", "local", "none", or "auto" (default)
@@ -18,13 +18,13 @@ running codemap: in ``$XDG_CONFIG_HOME/codemap/config.toml`` (default
     model = "jinaai/jina-embeddings-v2-small-en"
 
 Each kind keeps its own settings, so switching ``kind`` (or setting
-``CODEMAP_EMBEDDER`` for one command) never hands one backend's model name to
+``APROPO_EMBEDDER`` for one command) never hands one backend's model name to
 the other. ``url`` and ``model`` may also sit directly under ``[embedder]``;
 they then apply only to the kind named there.
 
 ``auto`` means ``local`` when the optional local embedder is installed
-(``pip install 'codemap[local]'``), otherwise ``none`` (keyword search only).
-Environment: ``CODEMAP_EMBEDDER``, ``CODEMAP_EMBED_URL``, ``CODEMAP_EMBED_MODEL``.
+(``pip install 'apropo[local]'``), otherwise ``none`` (keyword search only).
+Environment: ``APROPO_EMBEDDER``, ``APROPO_EMBED_URL``, ``APROPO_EMBED_MODEL``.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-from codemap.config import ConfigError
+from apropo.config import ConfigError
 
 KINDS = ("auto", "ollama", "local", "none")
 DEFAULT_MODELS = {
@@ -51,12 +51,12 @@ class EmbedderSettings:
     kind: str  # resolved: "ollama", "local" or "none", never "auto"
     model: str = ""
     url: str = ""
-    source: str = "default"  # where the choice came from, for `codemap setup` / `stats`
+    source: str = "default"  # where the choice came from, for `apropo setup` / `stats`
 
 
 def settings_path() -> Path:
     base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
-    return Path(base) / "codemap" / "config.toml"
+    return Path(base) / "apropo" / "config.toml"
 
 
 def local_available() -> bool:
@@ -96,10 +96,10 @@ def load_embedder_settings() -> EmbedderSettings:
             raise ConfigError(f"{path}: [embedder] {key} must be a string")
         return value
 
-    kind = (os.environ.get("CODEMAP_EMBEDDER") or file_kind)
+    kind = (os.environ.get("APROPO_EMBEDDER") or file_kind)
     if not isinstance(kind, str):
         raise ConfigError(f"{path}: [embedder] kind must be a string")
-    if os.environ.get("CODEMAP_EMBEDDER"):
+    if os.environ.get("APROPO_EMBEDDER"):
         source = "environment"
     kind = kind.strip().lower()
     if kind not in KINDS:
@@ -108,6 +108,6 @@ def load_embedder_settings() -> EmbedderSettings:
         kind = "local" if local_available() else "none"
     if kind == "none":
         return EmbedderSettings("none", source=source)
-    model = pick("CODEMAP_EMBED_MODEL", "model", DEFAULT_MODELS[kind], kind)
-    url = pick("CODEMAP_EMBED_URL", "url", DEFAULT_OLLAMA_URL, kind).rstrip("/") if kind == "ollama" else ""
+    model = pick("APROPO_EMBED_MODEL", "model", DEFAULT_MODELS[kind], kind)
+    url = pick("APROPO_EMBED_URL", "url", DEFAULT_OLLAMA_URL, kind).rstrip("/") if kind == "ollama" else ""
     return EmbedderSettings(kind, model=model, url=url, source=source)
