@@ -93,6 +93,26 @@ def test_each_path_is_raised_once_per_session(repo):
     assert first_time(config, "s2", "src/p/A.java")
 
 
+def test_a_planted_symlink_is_never_written_through(repo, tmp_path_factory):
+    config = load_config(repo / ".apropo.toml")
+    victim = tmp_path_factory.mktemp("victim") / "bashrc"
+    victim.write_text("precious\n")
+    cache = repo / ".apropo" / "cache"
+    cache.mkdir(parents=True)
+    (cache / "write-check-seen.json").symlink_to(victim)
+    first_time(config, "s1", "src/p/A.java")
+    assert victim.read_text() == "precious\n"
+
+
+def test_a_symlinked_cache_dir_means_silence_not_a_write(repo, tmp_path_factory):
+    config = load_config(repo / ".apropo.toml")
+    elsewhere = tmp_path_factory.mktemp("elsewhere")
+    (repo / ".apropo").mkdir()
+    (repo / ".apropo" / "cache").symlink_to(elsewhere, target_is_directory=True)
+    assert not first_time(config, "s1", "src/p/A.java")  # can't remember it, so don't block it
+    assert list(elsewhere.iterdir()) == []
+
+
 def test_repo_relative_is_lexical(repo, tmp_path):
     config = load_config(repo / ".apropo.toml")
     assert repo_relative(config, repo / "src" / "x" / ".." / "p" / "A.java") == "src/p/A.java"

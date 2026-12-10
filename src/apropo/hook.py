@@ -22,9 +22,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from apropo.build import language_of
-from apropo.config import Config
+from apropo.config import Config, ConfigError
 from apropo.extract import extract_source, grammar_for
 from apropo.model import TypeEntry
+from apropo.render import ensure_real_dir, write_atomic
 from apropo.search import Hit, embedding_text
 
 MAX_PER_TYPE = 3
@@ -99,24 +100,31 @@ def repo_relative(config: Config, path: Path) -> str | None:
 
 
 def first_time(config: Config, session_id: str, rel_path: str) -> bool:
-    """True the first time this session raises ``rel_path``; records it."""
+    """True the first time this session raises ``rel_path``, once that is recorded.
+
+    If it can't be recorded, False: a check that can't remember raising a path
+    would block that write forever. The cache directory and file are a cloned
+    repo's to plant, so symlinks are refused (``ensure_real_dir``) and the file
+    is replaced, never written through (``write_atomic``).
+    """
     cache = config.output_path / "cache"
     seen_path = cache / SEEN_FILE
+    seen: list = []
     try:
-        seen = json.loads(seen_path.read_text(encoding="utf-8"))
-        if not isinstance(seen, list):
-            seen = []
-    except (OSError, ValueError):
-        seen = []
+        ensure_real_dir(config.root, cache)
+        if not seen_path.is_symlink():
+            loaded = json.loads(seen_path.read_text(encoding="utf-8"))
+            seen = loaded if isinstance(loaded, list) else []
+    except (OSError, ValueError, ConfigError):
+        if not cache.is_dir() or cache.is_symlink():
+            return False
     key = f"{session_id}:{rel_path}"
     if key in seen:
         return False
-    seen = (seen + [key])[-SEEN_KEEP:]
     try:
-        cache.mkdir(parents=True, exist_ok=True)
-        seen_path.write_text(json.dumps(seen), encoding="utf-8")
+        write_atomic(seen_path, json.dumps((seen + [key])[-SEEN_KEEP:]))
     except OSError:
-        pass  # can't remember it: raising it again next time is the safe side
+        return False
     return True
 
 
