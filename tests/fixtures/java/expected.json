@@ -1,0 +1,159 @@
+[
+  {
+    "name": "Color",
+    "kind": "enum",
+    "path": "com/example/shapes/Color.java",
+    "line": 4,
+    "module": "com.example.shapes",
+    "summary": "Primary display colors.",
+    "members": [
+      {
+        "name": "hex",
+        "signature": "hex(): String",
+        "line": 8,
+        "summary": "Returns the hex code, like #ff0000."
+      }
+    ]
+  },
+  {
+    "name": "Marker",
+    "kind": "annotation",
+    "path": "com/example/shapes/Marker.java",
+    "line": 4,
+    "module": "com.example.shapes",
+    "summary": "Marks a shape as cacheable.",
+    "members": [
+      {
+        "name": "value",
+        "signature": "value(): String",
+        "line": 5,
+        "summary": null
+      }
+    ]
+  },
+  {
+    "name": "Point",
+    "kind": "record",
+    "path": "com/example/shapes/Point.java",
+    "line": 8,
+    "module": "com.example.shapes",
+    "summary": "An immutable 2-D point.",
+    "members": [
+      {
+        "name": "x",
+        "signature": "x(): double",
+        "line": 8,
+        "summary": "horizontal"
+      },
+      {
+        "name": "y",
+        "signature": "y(): double",
+        "line": 8,
+        "summary": "vertical"
+      },
+      {
+        "name": "area",
+        "signature": "area(): double",
+        "line": 11,
+        "summary": "Points have no area."
+      }
+    ]
+  },
+  {
+    "name": "Shape",
+    "kind": "interface",
+    "path": "com/example/shapes/Shape.java",
+    "line": 4,
+    "module": "com.example.shapes",
+    "summary": "Anything with an area.",
+    "members": [
+      {
+        "name": "area",
+        "signature": "area(): double",
+        "line": 6,
+        "summary": "Returns the area in square units."
+      },
+      {
+        "name": "describe",
+        "signature": "describe(): String",
+        "line": 9,
+        "summary": "Default description."
+      }
+    ]
+  },
+  {
+    "name": "Shape.Unit",
+    "kind": "enum",
+    "path": "com/example/shapes/Shape.java",
+    "line": 15,
+    "module": "com.example.shapes",
+    "summary": "A constant-free nested enum, implicitly public.",
+    "members": []
+  },
+  {
+    "name": "Shapes",
+    "kind": "class",
+    "path": "com/example/shapes/Shapes.java",
+    "line": 14,
+    "module": "com.example.shapes",
+    "summary": "Factory and helpers for Shape instances.",
+    "members": [
+      {
+        "name": "Shapes",
+        "signature": "Shapes()",
+        "line": 17,
+        "summary": "Creates an empty registry."
+      },
+      {
+        "name": "scaleAll",
+        "signature": "<T extends Shape> scaleAll(List<T> shapes, double factor): List<T>",
+        "line": 28,
+        "summary": "Scales every shape by a factor, e.g. 2.0 doubles them."
+      },
+      {
+        "name": "join",
+        "signature": "join(String sep, String... names): String",
+        "line": 34,
+        "summary": "Joins names with a separator."
+      },
+      {
+        "name": "count",
+        "signature": "count(): int",
+        "line": 37,
+        "summary": null
+      }
+    ]
+  },
+  {
+    "name": "Shapes.Builder",
+    "kind": "class",
+    "path": "com/example/shapes/Shapes.java",
+    "line": 49,
+    "module": "com.example.shapes",
+    "summary": "A public nested builder.",
+    "members": [
+      {
+        "name": "build",
+        "signature": "build(): Shapes",
+        "line": 51,
+        "summary": "Builds the registry."
+      }
+    ]
+  },
+  {
+    "name": "Undocumented",
+    "kind": "class",
+    "path": "com/example/shapes/Undocumented.java",
+    "line": 3,
+    "module": "com.example.shapes",
+    "summary": null,
+    "members": [
+      {
+        "name": "alsoUndocumented",
+        "signature": "alsoUndocumented(): void",
+        "line": 4,
+        "summary": null
+      }
+    ]
+  }
+]
