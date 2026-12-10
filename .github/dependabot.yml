@@ -1,0 +1,7 @@
+# Security updates for Python dependencies are on in the repo settings; this keeps the workflows' actions current.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

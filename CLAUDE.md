@@ -14,7 +14,7 @@ Summary sentences skip the abbreviations in `summary.ABBREVIATIONS` (e.g., i.e.,
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'   # one-time dev setup
-.venv/bin/python -m pytest -q                                # all tests
+.venv/bin/python -m pytest -q                                # all tests  (CI: .github/workflows/tests.yml, 3.11–3.13 + macOS)
 .venv/bin/python -m pytest tests/test_summary.py -k strip    # one file / by name
 .venv/bin/apropo --help                                     # CLI (also: python -m apropo)
 APROPO_UPDATE_GOLDEN=1 .venv/bin/python -m pytest -q        # regenerate golden files; review the diff
