@@ -82,3 +82,26 @@ def test_summarize_full_pipeline():
 @pytest.mark.parametrize("raw", [None, "", "/** */", "/**\n * @return nothing\n */"])
 def test_summarize_returns_none_without_description(raw):
     assert summarize(raw) is None
+
+
+# Found by an M1 spot-check on toodoo (PR #5) and confirmed missing on main, 2026-12-10.
+@pytest.mark.parametrize("raw, expected", [
+    ("/** Updates the rule at {@code PUT /cards/{cardId}/recurrence} for a card. */",
+     "Updates the rule at PUT /cards/{cardId}/recurrence for a card."),
+    ("/** Returns a `List<Card>` of the archived cards. */", "Returns a `List<Card>` of the archived cards."),
+    ("/** Returns a {@code Map<String, List<Long>>} keyed by board. */", "Returns a Map<String, List<Long>> keyed by board."),
+    ("/** Returns a List<Card> sorted by <b>due date</b> &amp; priority. */",
+     "Returns a List<Card> sorted by due date & priority."),
+    ("/** Wraps a <p>paragraph</p> and a <a href=\"x\">link</a>. */", "Wraps a paragraph and a link."),
+    ("/** Shows `a &lt; b` literally. */", "Shows `a &lt; b` literally."),
+    ("/** Unclosed {@code tag here. */", "Unclosed {@code tag here."),
+])
+def test_generics_braces_and_code_survive_markup_stripping(raw, expected):
+    assert summarize(raw) == expected
+
+
+def test_long_summary_is_capped_at_a_word():
+    from apropo.summary import MAX_SUMMARY
+    s = summarize("/** " + "word " * 100 + "end. */")
+    assert len(s) <= MAX_SUMMARY and s.endswith("word…")
+    assert summarize("/** Short. */") == "Short."

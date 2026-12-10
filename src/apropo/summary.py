@@ -7,6 +7,7 @@ Pipeline (``summarize``):
       -> strip_markup        {@link X} -> X, {@code X} -> X, HTML tags and entities
       -> collapse whitespace into single spaces
       -> first_sentence      the one-line summary
+      -> cap                 at most MAX_SUMMARY characters, cut at a word
 """
 
 from __future__ import annotations
@@ -15,10 +16,22 @@ import html
 import re
 
 _BLOCK_TAG_LINE = re.compile(r"^\s*@\w+")
-# {@link Foo#bar(int) label}, {@linkplain ...}, {@code x}, {@literal x}, {@value X}
-_INLINE_TAG = re.compile(r"\{@(\w+)\s*([^}]*)\}")
-_HTML_TAG = re.compile(r"</?[a-zA-Z][^>]*>")
+# The start of an inline tag: {@link ...}, {@linkplain ...}, {@code ...}, {@literal ...}, {@value ...}.
+# Its end is found by counting braces, so "{@code PUT /cards/{id}}" keeps "/{id}".
+_INLINE_TAG_START = re.compile(r"\{@(\w+)")
+# Only real HTML tags are markup. "<Card>", "<T>" and "<String, Long>" in a summary are
+# generics, and must survive as text.
+_HTML_TAG_NAMES = (
+    "a abbr b big blockquote br caption cite code dd del dfn div dl dt em font h1 h2 h3 h4 h5 h6 "
+    "hr i img ins kbd li ol p pre q s samp small span strike strong sub sup table tbody td tfoot "
+    "th thead tr tt u ul var"
+).split()
+_HTML_TAG = re.compile(r"</?(?:" + "|".join(_HTML_TAG_NAMES) + r")(?:\s[^>]*)?/?>", re.IGNORECASE)
+# Literal text: a backtick code span. Shielded from HTML stripping.
+_CODE_SPAN = re.compile(r"`[^`\n]*`")
 _WHITESPACE = re.compile(r"\s+")
+# The longest summary kept. Past this a first sentence is a paragraph, and the map is for scanning.
+MAX_SUMMARY = 200
 
 # Abbreviations whose trailing ". " must not end the summary sentence. Written
 # without the final period. This list is meant to grow: when a real summary is
@@ -64,8 +77,7 @@ def cut_block_tags(text: str) -> str:
     return "\n".join(kept).strip()
 
 
-def _render_inline_tag(match: re.Match[str]) -> str:
-    tag, body = match.group(1), match.group(2).strip()
+def _render_inline_tag(tag: str, body: str) -> str:
     if tag in ("link", "linkplain"):
         # "{@link Foo#bar(int) the bar method}" -> "the bar method"
         # "{@link Foo#bar(int)}"                -> "Foo.bar(int)"
@@ -76,11 +88,49 @@ def _render_inline_tag(match: re.Match[str]) -> str:
     return body  # {@code x}, {@literal x}, {@value X}, unknown tags: keep the text
 
 
+def _inline_tags(text: str, literal: list[str]) -> str:
+    """Replace each inline tag with its text, matching braces so nested ``{...}`` stay in the body.
+
+    The text of ``{@code}`` and ``{@literal}`` is literal ("{@code List<Card>}" is not HTML):
+    it goes into ``literal`` and leaves a placeholder that ``strip_markup`` restores last.
+    An unclosed tag is left as it is.
+    """
+    out = []
+    i = 0
+    while (m := _INLINE_TAG_START.search(text, i)) is not None:
+        depth, j = 1, m.end()
+        while j < len(text) and depth:
+            depth += {"{": 1, "}": -1}.get(text[j], 0)
+            j += 1
+        if depth:
+            break
+        out.append(text[i:m.start()])
+        rendered = _render_inline_tag(m.group(1), text[m.end():j - 1].strip())
+        if m.group(1) in ("code", "literal"):
+            literal.append(rendered)
+            rendered = f"\0{len(literal) - 1}\0"
+        out.append(rendered)
+        i = j
+    out.append(text[i:])
+    return "".join(out)
+
+
 def strip_markup(text: str) -> str:
-    """Replace Javadoc/TSDoc inline tags with their text, and remove HTML."""
-    text = _INLINE_TAG.sub(_render_inline_tag, text)
-    text = _HTML_TAG.sub("", text)
-    return html.unescape(text)
+    """Replace Javadoc/TSDoc inline tags with their text, and remove HTML tags and entities.
+
+    Code is literal: the text of backtick spans, ``{@code}`` and ``{@literal}`` is shielded
+    from HTML stripping and entity decoding.
+    """
+    literal: list[str] = []
+
+    def shield(match: re.Match[str]) -> str:
+        literal.append(match.group(0))
+        return f"\0{len(literal) - 1}\0"
+
+    text = _CODE_SPAN.sub(shield, text.replace("\0", ""))
+    text = _inline_tags(text, literal)
+    text = html.unescape(_HTML_TAG.sub("", text))
+    return re.sub(r"\0(\d+)\0", lambda m: literal[int(m.group(1))], text)
 
 
 def first_sentence(text: str) -> str:
@@ -114,4 +164,14 @@ def summarize(raw_comment: str | None) -> str | None:
     text = _WHITESPACE.sub(" ", strip_markup(text)).strip()
     if not text:
         return None
-    return first_sentence(text)
+    return cap(first_sentence(text))
+
+
+def cap(text: str, limit: int = MAX_SUMMARY) -> str:
+    """``text`` cut to at most ``limit`` characters at a word boundary, marked with "…"."""
+    if len(text) <= limit:
+        return text
+    cut = text[: limit - 1]
+    if " " in cut:
+        cut = cut[: cut.rindex(" ")]
+    return cut.rstrip(" ,;:") + "…"
