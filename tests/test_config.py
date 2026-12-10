@@ -63,6 +63,9 @@ def test_find_config_none(tmp_path):
         ('[project]\nname="x"\n[[source]]\npath="s"\nlanguage="java"\n[output]\ndir="/tmp/x"', "inside the repo"),
         ('[project]\nname="x"\n[[source]]\npath="s"\nlanguage="java"\n[output]\ndir="a/../../x"', "inside the repo"),
         ('[project]\nname="x"\n[[source]]\npath="s"\nlanguage="java"\n[output]\ndir="."', "must name a subdirectory"),
+        ('[project]\nname="x"\n[[source]]\npath="s"\nlanguage="java"\n[output]\ndir="\\\\."', "must name a subdirectory"),
+        ('[project]\nname="x"\n[[source]]\npath="s"\nlanguage="java"\n[output]\ndir="./."', "must name a subdirectory"),
+        ('[project]\nname="x"\n[[source]]\npath="s"\nlanguage="java"\n[output]\ndir=""', "must name a subdirectory"),
     ],
 )
 def test_invalid_configs(tmp_path, text, message):

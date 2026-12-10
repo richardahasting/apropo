@@ -55,10 +55,15 @@ def find_config(start: Path) -> Path | None:
     return None
 
 
+def _normalized(value: str) -> PurePosixPath:
+    """One normalization for every path check, so no two checks can disagree."""
+    return PurePosixPath(value.replace("\\", "/"))
+
+
 def _inside_repo(value: str, what: str, config_path: Path) -> str:
     """Reject absolute paths and ``..``: the config may come from an untrusted repo,
     and codemap runs automatically at session start."""
-    p = PurePosixPath(value.replace("\\", "/"))
+    p = _normalized(value)
     if p.is_absolute() or ".." in p.parts or (value[1:2] == ":"):
         raise ConfigError(f"{config_path}: {what} must be a relative path inside the repo, got {value!r}")
     return value
@@ -100,12 +105,15 @@ def load_config(path: Path) -> Config:
     output = data.get("output", {})
     check = data.get("check", {})
     output_dir = output.get("dir", ".codemap")
-    if not isinstance(output_dir, str) or PurePosixPath(output_dir) == PurePosixPath("."):
-        # "." would put generated files (and stale-file deletion) in the repo root.
-        raise ConfigError(f"{path}: [output] dir must name a subdirectory, got {output_dir!r}")
+    root = path.parent.resolve()
+    if not isinstance(output_dir, str):
+        raise ConfigError(f"{path}: [output] dir must be a string")
     _inside_repo(output_dir, "[output] dir", path)
+    if not _normalized(output_dir).parts or (root / output_dir).resolve() == root:
+        # The repo root would get generated files, and stale-file deletion, in it.
+        raise ConfigError(f"{path}: [output] dir must name a subdirectory, got {output_dir!r}")
     return Config(
-        root=path.parent.resolve(),
+        root=root,
         project_name=name.strip(),
         sources=tuple(sources),
         output_dir=output_dir,
