@@ -38,7 +38,8 @@ Decision point after review: build, fork, or wrap.
 
 ### Implementation
 
-- **Language:** Python 3.11+, distributed as a CLI installable with `pipx` or `uv tool install`.
+- **Language:** Python 3.11+, distributed as a CLI installable with `pipx` or `uv tool install`. Chosen over Rust and Go on 2026-12-10: parsing runs in tree-sitter's C code whatever language calls it, so speed wasn't a deciding factor (see the measured baseline under Performance targets). Rust is the port target if a single self-contained binary is wanted when the project goes public.
+- **Parallelism:** a process pool, not threads. py-tree-sitter holds the GIL while parsing, so threads measured *slower* than serial. Each worker parses one file and returns plain, picklable entries (no tree objects cross processes); this is the same unit the per-file cache stores. Small incremental builds stay serial, because starting the pool costs more than it saves.
 - **Parsing:** tree-sitter via `tree-sitter-language-pack` (prebuilt grammars). Use only its `get_language()` with `tree_sitter.Parser`; its built-in `process()` extractor misses Javadoc and exported TS doc comments. Pin the version: 2.x broke the 1.x API.
 - **Grammars download at first use** (into `~/.cache/tree-sitter-language-pack/<version>/`). `codemap setup` prefetches the grammars a config names, and every other command fails quietly with a one-line hint if one is missing.
 - **Doc comments** come from the comment node immediately preceding each declaration, found by a small per-language walker:
@@ -124,6 +125,7 @@ Formats a start/end pair as a human-readable range.
 
 - Cold build of toodoo (about 98,000 production lines, Java + TypeScript): under 15 seconds.
 - Warm incremental build with no changes: under 1 second. This matters because it runs at every session start.
+- **Measured baseline** (spike, 2026-12-10, linuxserver, 20 cores): toodoo has 1,286 Java/TS files (9.2 MB, 2.18 M syntax nodes). Parsing all of it and walking every node took 0.96 s serially, 1.2 to 1.4 s with threads, and **0.20 s with 8 processes**. Parsing (C) was about 60% of serial time.
 
 ## Claude Code integration: a plugin, installed once at user level
 
