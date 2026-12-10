@@ -106,37 +106,6 @@ def first_sentence(text: str) -> str:
     return text
 
 
-_PARAM_TAG = re.compile(r"^@param\s+(\S+)\s*(.*)$")
-
-
-def param_descriptions(raw_comment: str | None) -> dict[str, str]:
-    """Map each ``@param`` name to the first sentence of its description.
-
-    Used for Java record components, whose only documentation is the record's
-    own ``@param`` tags. A description may continue on following lines until
-    the next block tag.
-    """
-    if not raw_comment:
-        return {}
-    found: dict[str, list[str]] = {}
-    current: list[str] | None = None
-    for line in clean_doc_comment(raw_comment).splitlines():
-        match = _PARAM_TAG.match(line.strip())
-        if match:
-            current = found.setdefault(match.group(1), [])
-            current.append(match.group(2))
-        elif _BLOCK_TAG_LINE.match(line):
-            current = None
-        elif current is not None:
-            current.append(line)
-    result = {}
-    for name, parts in found.items():
-        text = _WHITESPACE.sub(" ", strip_markup(" ".join(parts))).strip()
-        if text:
-            result[name] = first_sentence(text)
-    return result
-
-
 def summarize(raw_comment: str | None) -> str | None:
     """Full pipeline. Returns None when there is no usable description."""
     if not raw_comment:

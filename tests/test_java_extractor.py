@@ -31,14 +31,28 @@ def fixture_entries():
 
 def test_only_public_types_are_cataloged(fixture_entries):
     assert set(fixture_entries) == {
-        "Color", "Marker", "Point", "Shape", "Shape.Unit", "Shapes", "Shapes.Builder", "Undocumented",
+        "Color", "Marker", "Point", "Shape", "Shape.Box", "Shape.Unit", "Shapes", "Shapes.Builder",
+        "Undocumented",
     }
 
 
-def test_non_public_members_are_excluded(fixture_entries):
+def test_private_and_package_private_members_are_excluded(fixture_entries):
     names = [m.name for m in fixture_entries["Shapes"].members]
-    assert names == ["Shapes", "scaleAll", "join", "count"]  # no helper/internal/hidden
+    assert "internal" not in names and "hidden" not in names
     assert [m.name for m in fixture_entries["Shape"].members] == ["area", "describe"]  # no secret
+
+
+def test_protected_members_are_included(fixture_entries):
+    helper = by_name(fixture_entries["Shapes"].members)["helper"]
+    assert helper.summary == "Protected helper for subclasses: included."
+
+
+def test_undocumented_boilerplate_is_trimmed(fixture_entries):
+    names = [m.name for m in fixture_entries["Shapes"].members]
+    # Kept: the documented constructor and getter, and getAt (a getter takes no arguments).
+    assert names == ["Shapes", "getName", "getAt", "scaleAll", "join", "count", "helper"]
+    constructors = [m for m in fixture_entries["Shapes"].members if m.name == "Shapes"]
+    assert [c.signature for c in constructors] == ["Shapes()"]  # only the documented one
 
 
 def test_javadoc_found_through_annotations(fixture_entries):
@@ -51,10 +65,15 @@ def test_line_comment_is_not_a_doc_comment(fixture_entries):
     assert by_name(fixture_entries["Shapes"].members)["count"].summary is None
 
 
-def test_record_accessors_use_param_tags(fixture_entries):
-    members = by_name(fixture_entries["Point"].members)
-    assert members["x"].signature == "x(): double"
-    assert members["x"].summary == "horizontal"
+def test_record_components_go_on_the_type_signature(fixture_entries):
+    point = fixture_entries["Point"]
+    assert point.signature == "Point(double x, double y)"
+    assert [m.name for m in point.members] == ["area"]  # no accessor members
+
+
+def test_generic_type_signature(fixture_entries):
+    assert fixture_entries["Shape.Box"].signature == "Box<T extends Shape>"
+    assert fixture_entries["Shapes"].signature is None  # nothing to add to the name
 
 
 def test_default_package_and_plain_block_comment():
@@ -68,7 +87,7 @@ def test_signature_shapes():
     (entry,) = extract(
         "public class A {\n"
         "  public static <K, V> java.util.Map<K, V> of(K k, V[] v, int legacy[], Object... rest) { return null; }\n"
-        "  public A(final @Ann String s) {}\n"
+        "  /** Documented, so kept. */ public A(final @Ann String s) {}\n"
         "}"
     )
     sigs = [m.signature for m in entry.members]

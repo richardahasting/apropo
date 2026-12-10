@@ -61,7 +61,9 @@ Decision point after review: build, fork, or wrap.
 - The summary is the doc comment's first sentence: text up to the first period followed by whitespace, or up to the first block tag (`@param`, `@return`, etc.).
 - HTML tags and `{@link X}` / `{@code X}` are stripped to plain text.
 - If there is no doc comment, the summary is `(no summary)` and the item is counted toward coverage.
-- Default scope is public types and public methods. Private and package-private items are excluded, configurable.
+- Default scope is public and protected types and members (decided 2026-12-10). Protected counts because base-class helpers are exactly what a subclass should reuse. Private and package-private items are excluded, configurable.
+- Undocumented boilerplate is trimmed (decided 2026-12-10): constructors, no-argument getters (`getX()`, `isX()`) and one-argument setters (`setX(v)`) are listed only when they have a doc comment. On toodoo this cut members from 4,910 to 2,019 and raised member coverage from 38% to 84%.
+- A type's line carries its shape when there is one: record components (`Point(double x, double y)`) and type parameters (`Cache<K, V>`). Record components are not repeated as accessor members.
 
 ### Configuration: `.codemap.toml` at the repo root
 

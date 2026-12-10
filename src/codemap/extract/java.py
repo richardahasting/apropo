@@ -2,29 +2,39 @@
 
 Rules (see SPEC.md, "Summary extraction rules" and the doc-comment notes):
 
-* A type or member is cataloged if it is visible outside its package
+* A type or member is cataloged if it is public or protected
   (``INCLUDED_VISIBILITY``) and every type enclosing it is cataloged too.
+  Protected counts because base-class helpers are exactly what a subclass
+  should reuse.
 * Interface and annotation members are implicitly public unless marked
   ``private``. Types nested in an interface are implicitly public.
 * The doc comment is the ``/** ... */`` block comment that is the declaration's
   immediate previous sibling. Annotations live inside the declaration's
   ``modifiers`` node, so they never come between the two. A ``//`` or ``/* */``
   comment in that position means "no doc comment".
-* Records get an accessor member per component, summarized from the record's
-  ``@param`` tags.
+* Undocumented boilerplate is trimmed: getters (``getX()``/``isX()``),
+  setters (``setX(v)``) and constructors are kept only if they have a doc
+  comment. A documented one was worth explaining, so it stays.
+* A record's components go on the type's ``signature`` line, not into
+  members. Generic types show their type parameters there too.
 * Bodies of methods are never entered: local and anonymous classes are not API.
 """
 
 from __future__ import annotations
 
+import re
+
 from tree_sitter import Node
 
 from codemap.model import Member, TypeEntry
-from codemap.summary import param_descriptions, summarize
+from codemap.summary import summarize
 
 # Which explicit visibilities count as API. Package-private (no modifier) and
-# private never do.
-INCLUDED_VISIBILITY = frozenset({"public"})
+# private never do. Protected is included by decision (2026-12-10).
+INCLUDED_VISIBILITY = frozenset({"public", "protected"})
+
+_GETTER = re.compile(r"^(get|is)[A-Z0-9_]")
+_SETTER = re.compile(r"^set[A-Z0-9_]")
 
 DEFAULT_PACKAGE = "(default package)"
 
@@ -53,20 +63,18 @@ def extract_java(root: Node, rel_path: str) -> list[TypeEntry]:
 
 def _collect_type(node: Node, rel_path: str, package: str, prefix: str, out: list[TypeEntry]) -> None:
     """Add ``node`` and its cataloged nested types to ``out``."""
-    name = prefix + _text(node.child_by_field_name("name"))
-    raw_doc = _doc_comment(node)
+    simple_name = _text(node.child_by_field_name("name"))
+    name = prefix + simple_name
     entry = TypeEntry(
         name=name,
         kind=_TYPE_KINDS[node.type],
         path=rel_path,
         line=_line(node),
         module=package,
-        summary=summarize(raw_doc),
+        summary=summarize(_doc_comment(node)),
+        signature=_type_signature(node, simple_name),
     )
     out.append(entry)
-
-    if node.type == "record_declaration":
-        entry.members.extend(_record_accessors(node, raw_doc))
 
     body = node.child_by_field_name("body")
     if body is None:
@@ -79,14 +87,38 @@ def _collect_type(node: Node, rel_path: str, package: str, prefix: str, out: lis
             _collect_type(member, rel_path, package, prefix=name + ".", out=out)
         elif member.type in ("method_declaration", "constructor_declaration",
                              "annotation_type_element_declaration"):
+            summary = summarize(_doc_comment(member))
+            if summary is None and _is_boilerplate(member):
+                continue
             entry.members.append(
                 Member(
                     name=_text(member.child_by_field_name("name")),
                     signature=_signature(member),
                     line=_line(member),
-                    summary=summarize(_doc_comment(member)),
+                    summary=summary,
                 )
             )
+
+
+def _is_boilerplate(member: Node) -> bool:
+    """Constructors, no-arg getters, and one-arg setters: noise unless documented."""
+    if member.type == "constructor_declaration":
+        return True
+    if member.type != "method_declaration":
+        return False
+    name = _text(member.child_by_field_name("name"))
+    params = member.child_by_field_name("parameters")
+    arity = len([p for p in params.named_children if p.type != "receiver_parameter"]) if params else 0
+    return (arity == 0 and bool(_GETTER.match(name))) or (arity == 1 and bool(_SETTER.match(name)))
+
+
+def _type_signature(node: Node, simple_name: str) -> str | None:
+    """``Point(double x, double y)`` for records, ``Cache<K, V>`` for generic types, else None."""
+    type_params = node.child_by_field_name("type_parameters")
+    sig = simple_name + (_text(type_params) if type_params is not None else "")
+    if node.type == "record_declaration":
+        sig += f"({_parameters(node.child_by_field_name('parameters'))})"
+    return sig if sig != simple_name else None
 
 
 def _body_members(body: Node) -> list[Node]:
@@ -161,26 +193,6 @@ def _parameters(params: Node | None) -> str:
             parts.append(f"{type_text}... {_text(declarator.child_by_field_name('name'))}")
         # receiver_parameter ("Foo this") is not part of the callable signature
     return ", ".join(parts)
-
-
-def _record_accessors(node: Node, raw_doc: str | None) -> list[Member]:
-    """One public accessor per record component, described by the record's @param tags."""
-    descriptions = param_descriptions(raw_doc)
-    params = node.child_by_field_name("parameters")
-    accessors = []
-    for p in params.named_children if params is not None else []:
-        if p.type != "formal_parameter":
-            continue
-        name = _text(p.child_by_field_name("name"))
-        accessors.append(
-            Member(
-                name=name,
-                signature=f"{name}(): {_text(p.child_by_field_name('type'))}",
-                line=_line(p),
-                summary=descriptions.get(name),
-            )
-        )
-    return accessors
 
 
 def _package_name(node: Node) -> str:

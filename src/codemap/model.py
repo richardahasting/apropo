@@ -36,6 +36,9 @@ class TypeEntry:
     line: int  # 1-based
     module: str  # package (Java) or directory (TypeScript); groups entries into per-module files
     summary: str | None = None
+    # Extra shape worth showing on the type's own line, or None:
+    # record components "Point(double x, double y)", type parameters "Cache<K, V>".
+    signature: str | None = None
     members: list[Member] = field(default_factory=list)
 
     @property

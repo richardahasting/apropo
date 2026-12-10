@@ -18,6 +18,19 @@ public final class Shapes {
 
     Shapes(int packagePrivate) {}
 
+    public Shapes(String undocumentedConstructorIsTrimmed) {}
+
+    public int getSize() { return 0; }
+
+    public boolean isEmpty() { return true; }
+
+    public void setSize(int size) {}
+
+    /** A documented getter is kept. */
+    public String getName() { return ""; }
+
+    public Shape getAt(int index) { return null; }
+
     /**
      * Scales every shape by a factor, e.g. 2.0 doubles them.
      * @param shapes the input
@@ -36,7 +49,7 @@ public final class Shapes {
     // A line comment is not documentation.
     public int count() { return 0; }
 
-    /** Protected helper for subclasses. */
+    /** Protected helper for subclasses: included. */
     protected void helper() {}
 
     /** Package-private: excluded. */

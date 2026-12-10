@@ -13,4 +13,9 @@ public interface Shape {
 
     /** A constant-free nested enum, implicitly public. */
     enum Unit { CM, INCH }
+
+    /** A generic holder. */
+    class Box<T extends Shape> {
+        public T get() { return null; }
+    }
 }
