@@ -1,0 +1,267 @@
+{
+ "codemap_version": "0.1.0",
+ "generated": "2026-01-01 00:00",
+ "project": "sample",
+ "modules": {
+  "com.acme.shapes": {
+   "description": null,
+   "file": "modules/com-acme-shapes.md",
+   "symbols": [
+    {
+     "kind": "interface",
+     "name": "Shape",
+     "path": "core/src/main/java/com/acme/shapes/Shape.java",
+     "line": 4,
+     "summary": "Anything with an area.",
+     "module": "com.acme.shapes",
+     "language": "java",
+     "signature": null,
+     "members": [
+      {
+       "name": "area",
+       "signature": "area(): double",
+       "summary": "Area in square units.",
+       "line": 6
+      },
+      {
+       "name": "largerThan",
+       "signature": "largerThan(Shape other): boolean",
+       "summary": "True when this shape's area exceeds the other's.",
+       "line": 9
+      }
+     ]
+    },
+    {
+     "kind": "enum",
+     "name": "Shape.Color",
+     "path": "core/src/main/java/com/acme/shapes/Shape.java",
+     "line": 16,
+     "summary": "The common colors, with their CSS names.",
+     "module": "com.acme.shapes",
+     "language": "java",
+     "signature": null,
+     "members": [
+      {
+       "name": "css",
+       "signature": "css(): String",
+       "summary": "CSS color name, e.g. \"red\".",
+       "line": 20
+      }
+     ]
+    }
+   ]
+  },
+  "com.acme.util": {
+   "description": "Small helpers for dates, text, and numbers.",
+   "file": "modules/com-acme-util.md",
+   "symbols": [
+    {
+     "kind": "class",
+     "name": "DateRangeFormatter",
+     "path": "core/src/main/java/com/acme/util/DateRangeFormatter.java",
+     "line": 11,
+     "summary": "Formats a start/end pair as a human-readable range, e.g. \"Mar 3 - 7, 2026\".",
+     "module": "com.acme.util",
+     "language": "java",
+     "signature": null,
+     "members": [
+      {
+       "name": "format",
+       "signature": "format(LocalDate start, LocalDate end): String",
+       "summary": "Formats both dates, collapsing the shared month and year.",
+       "line": 27
+      },
+      {
+       "name": "formatRelative",
+       "signature": "<T extends LocalDate> formatRelative(T day, LocalDate today): String",
+       "summary": "Formats relative to today: \"today\", \"yesterday\", or a short date.",
+       "line": 34
+      },
+      {
+       "name": "getSplitToken",
+       "signature": "getSplitToken(): String",
+       "summary": "The separator, for callers that need to split the output again.",
+       "line": 43
+      },
+      {
+       "name": "undocumented",
+       "signature": "undocumented(int a, int... more): int",
+       "summary": null,
+       "line": 56
+      }
+     ]
+    },
+    {
+     "kind": "record",
+     "name": "DateRangeFormatter.Range",
+     "path": "core/src/main/java/com/acme/util/DateRangeFormatter.java",
+     "line": 61,
+     "summary": "A parsed range; start is never after the end.",
+     "module": "com.acme.util",
+     "language": "java",
+     "signature": "(LocalDate start, LocalDate end)",
+     "members": [
+      {
+       "name": "days",
+       "signature": "days(): long",
+       "summary": "Days in the range, counting both ends.",
+       "line": 63
+      }
+     ]
+    }
+   ]
+  },
+  "web/src/api": {
+   "description": null,
+   "file": "modules/web-src-api.md",
+   "symbols": [
+    {
+     "kind": "class",
+     "name": "ApiClient",
+     "path": "web/src/api/client.ts",
+     "line": 2,
+     "summary": "Thin wrapper over fetch for the REST API.",
+     "module": "web/src/api",
+     "language": "typescript",
+     "signature": null,
+     "members": [
+      {
+       "name": "get",
+       "signature": "get<T>(path: string): Promise<T>",
+       "summary": "GET a JSON resource.",
+       "line": 6
+      },
+      {
+       "name": "post",
+       "signature": "post(path: string, body: unknown)",
+       "summary": null,
+       "line": 10
+      }
+     ]
+    }
+   ]
+  },
+  "web/src/components": {
+   "description": null,
+   "file": "modules/web-src-components.md",
+   "symbols": [
+    {
+     "kind": "component",
+     "name": "Button",
+     "path": "web/src/components/Button.tsx",
+     "line": 4,
+     "summary": "The app's primary button (design-system primitive).",
+     "module": "web/src/components",
+     "language": "typescript",
+     "signature": "Button({ label }: { label: string })",
+     "members": []
+    },
+    {
+     "kind": "component",
+     "name": "ButtonRow",
+     "path": "web/src/components/Button.tsx",
+     "line": 9,
+     "summary": "A row of buttons, evenly spaced.",
+     "module": "web/src/components",
+     "language": "typescript",
+     "signature": "ButtonRow({ children }: { children: React.ReactNode })",
+     "members": []
+    },
+    {
+     "kind": "component",
+     "name": "Fallback",
+     "path": "web/src/components/Button.tsx",
+     "line": 11,
+     "summary": null,
+     "module": "web/src/components",
+     "language": "typescript",
+     "signature": "Fallback()",
+     "members": []
+    }
+   ]
+  },
+  "web/src/utils": {
+   "description": null,
+   "file": "modules/web-src-utils.md",
+   "symbols": [
+    {
+     "kind": "interface",
+     "name": "DateRange",
+     "path": "web/src/utils/date.ts",
+     "line": 22,
+     "summary": null,
+     "module": "web/src/utils",
+     "language": "typescript",
+     "signature": null,
+     "members": []
+    },
+    {
+     "kind": "const",
+     "name": "DAY_NAMES",
+     "path": "web/src/utils/date.ts",
+     "line": 17,
+     "summary": "Day names, Monday first.",
+     "module": "web/src/utils",
+     "language": "typescript",
+     "signature": null,
+     "members": []
+    },
+    {
+     "kind": "type",
+     "name": "DurationUnit",
+     "path": "web/src/utils/date.ts",
+     "line": 20,
+     "summary": "Units a duration can be shown in.",
+     "module": "web/src/utils",
+     "language": "typescript",
+     "signature": null,
+     "members": []
+    },
+    {
+     "kind": "function",
+     "name": "formatDateTime",
+     "path": "web/src/utils/date.ts",
+     "line": 10,
+     "summary": "A server timestamp as the account screens show it.",
+     "module": "web/src/utils",
+     "language": "typescript",
+     "signature": "formatDateTime(iso: string): string",
+     "members": []
+    },
+    {
+     "kind": "function",
+     "name": "parseDay",
+     "path": "web/src/utils/date.ts",
+     "line": 12,
+     "summary": null,
+     "module": "web/src/utils",
+     "language": "typescript",
+     "signature": "parseDay<T,>(s: string)",
+     "members": []
+    },
+    {
+     "kind": "enum",
+     "name": "Rounding",
+     "path": "web/src/utils/date.ts",
+     "line": 28,
+     "summary": "How a range is rounded for display.",
+     "module": "web/src/utils",
+     "language": "typescript",
+     "signature": null,
+     "members": []
+    },
+    {
+     "kind": "function",
+     "name": "toLocalDateStr",
+     "path": "web/src/utils/date.ts",
+     "line": 2,
+     "summary": "Format a Date as YYYY-MM-DD using its local date components.",
+     "module": "web/src/utils",
+     "language": "typescript",
+     "signature": "toLocalDateStr(d: Date): string",
+     "members": []
+    }
+   ]
+  }
+ }
+}

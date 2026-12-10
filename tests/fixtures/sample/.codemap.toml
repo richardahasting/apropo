@@ -1,0 +1,10 @@
+[project]
+name = "sample"
+
+[[source]]
+path = "core/src/main/java"
+language = "java"
+
+[[source]]
+path = "web/src"
+language = "typescript"
