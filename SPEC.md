@@ -187,3 +187,12 @@ Keyword ranking, implemented 2026-12-10 (`search.py`; the weights are constants 
 1. Final name (check `codemap` against PyPI and npm).
 2. ~~Public or private repo, and license.~~ Decided: GPL-3.0. Private for now; will go public later.
 3. Should `search` use embeddings later, or is keyword ranking enough? Start with keywords and measure.
+   **Measured 2026-12-10:** 24 queries phrased as an assistant describes code it is about to write (e.g. "hide a card from the board without deleting it" → `archiveCard`), each with known right answers in toodoo. Embeddings: `jina-embeddings-v2-base-en` on the macmini's Ollama (the model OpenBrain uses), one vector per entry from its name split into words plus its summary.
+
+   | | right answer in top 5 | MRR |
+   |---|---|---|
+   | keyword (current) | 18/24 | 0.46 |
+   | vectors | 23/24 | 0.80 |
+   | hybrid, reciprocal rank fusion | 20/24 | 0.72 |
+
+   With outsider wording ("task" for card, "iteration" for sprint), all three drop: 16, 21 and 18 of 24. Vectors win on paraphrase, which is exactly the duplication case: the would-be duplicate is described in different words from the existing code. Plain RRF *loses* to vectors alone, because on paraphrased queries keyword search's top 5 is mostly noise and RRF gives it an equal vote. Costs: 37 s to embed all 3,709 entries cold over the LAN (incremental after that, cached per entry by text hash), 62 ms to embed a query. Not yet decided: whether to adopt, where the embedder runs (Ollama URL vs. in-process model), and how to keep the SessionStart hook fast when a cold embed takes 37 s.
