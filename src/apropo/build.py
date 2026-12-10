@@ -34,7 +34,7 @@ CACHE_FORMAT = 1
 PARALLEL_THRESHOLD = 64
 MAX_WORKERS = 8
 # Directories never worth descending into, whatever the config says.
-_ALWAYS_SKIP_DIRS = frozenset({".git", ".hg", ".svn", "node_modules", "__pycache__"})
+_ALWAYS_SKIP_DIRS = frozenset({".git", ".hg", ".svn", "node_modules", "__pycache__", "site-packages"})
 
 
 @dataclass

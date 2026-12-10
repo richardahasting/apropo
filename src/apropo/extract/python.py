@@ -43,6 +43,7 @@ _WHITESPACE = re.compile(r"\s+")
 
 
 def extract_python(root: Node, rel_path: str) -> list[TypeEntry]:
+    """Return the cataloged classes and functions defined in one parsed Python file."""
     module = str(PurePosixPath(rel_path).parent)
     if module == ".":
         module = "(root)"
