@@ -2,9 +2,14 @@
 """List the code-map entries that have no summary, for /codemap-backfill.
 
 Reads .codemap/codemap.json (run `codemap build` first) and prints one line per type or member
-whose summary is null, grouped by module, as `path:line  kind  name  signature`. A type with no
-summary is printed with its unsummarized members indented below it; a summarized type is printed
-only when some of its members lack one.
+whose summary is null, grouped by module, as `path:line  kind  name`. A type marked
+`(no summary)` is a target itself; a type without the mark already has a summary and is printed
+only as the parent of its unsummarized members, which are indented below it as
+`path:line  signature`. Lines point at the declaration's name, not where its comment goes.
+
+--counts prints, per module, how many types and members are summarized out of how many: use it
+for the before and after figures (`codemap stats` drops a module once its types are all done, and
+counts members only project-wide). When nothing matches, it says so instead of printing nothing.
 
     targets.py [--root DIR] [--module PREFIX] [--path PREFIX] [--types-only] [--counts]
 
@@ -49,13 +54,31 @@ def main() -> None:
         if not entry.get("summary") or members:
             by_module[entry["module"]].append((entry, members))
 
+    if args.counts:
+        totals = collections.defaultdict(lambda: [0, 0, 0, 0])
+        for entry in types:
+            row = totals[entry["module"]]
+            row[0] += 1 if entry.get("summary") else 0
+            row[1] += 1
+            members = entry.get("members", [])
+            row[2] += sum(1 for m in members if m.get("summary"))
+            row[3] += len(members)
+        for module, (ts, tt, ms, mt) in sorted(totals.items(), key=lambda kv: kv[1][0] - kv[1][1]):
+            print(f"{module}: types {ts}/{tt} ({100 * ts // max(tt, 1)}%), "
+                  f"members {ms}/{mt} ({100 * ms // max(mt, 1)}%) summarized")
+        if not totals:
+            print("no types match the filter")
+        return
+
+    if not by_module:
+        print("0 targets remaining" if types else "no types match the filter")
+        return
+
     for module in sorted(by_module, key=lambda m: -len(by_module[m])):
         rows = by_module[module]
         missing_types = sum(1 for entry, _ in rows if not entry.get("summary"))
         missing_members = sum(len(members) for _, members in rows)
         print(f"## {module}: {missing_types} types, {missing_members} members without a summary")
-        if args.counts:
-            continue
         for entry, members in sorted(rows, key=lambda row: (row[0]["path"], row[0]["line"])):
             mark = "" if entry.get("summary") else "  (no summary)"
             print(f"{entry['path']}:{entry['line']}  {entry['kind']}  {entry['name']}{mark}")

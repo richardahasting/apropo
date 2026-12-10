@@ -19,31 +19,40 @@ written from reading the code, never from the name alone.
 ## 0. Set up
 
 1. Work on a branch in the target repo (`docs/codemap-backfill-<module>`), never on the default
-   branch. Comments only: **no code changes** in this branch, not even "obvious" fixes. Note
-   anything you find for a separate issue.
+   branch, and follow the repo's own rules for tracking the work (an issue first, a board card).
+   Comments only: **no code changes** in this branch, not even "obvious" fixes. Note anything you
+   find for a separate issue.
 2. Build the map and list the targets. To keep `.codemap/` out of the repo, use a scratch
    directory holding symlinks to the repo's source roots plus a `.codemap.toml` (see codemap's
    CLAUDE.md), and run from there:
 
    ```bash
    codemap build --quiet
-   codemap stats                                    # before: note the module's coverage
-   python3 <this skill's dir>/targets.py --counts   # modules, most missing first
+   codemap stats                                    # project-wide coverage
+   python3 <this skill's dir>/targets.py --counts   # per module: types and members summarized (before/after)
    python3 <this skill's dir>/targets.py --module <module>      # one module's targets
    python3 <this skill's dir>/targets.py --path <file>          # one file's targets
    ```
 
    Targets come from `.codemap/codemap.json`, where a missing summary is `"summary": null`, on a
-   type or on one of its `members`. Each line is `path:line kind name`; the line points at the
-   declaration's **name**, not at where its comment goes.
-3. Pick **one module** per batch (about 40 entries at most; split a large one by file). Types come
+   type or on one of its `members`. A line `path:line kind name (no summary)` is a target; a type
+   line without that mark already has a summary and is shown only as the parent of the members
+   indented below it, which are targets. Lines point at the declaration's **name**, not at where its
+   comment goes. `0 targets remaining` means the filter matched and nothing is left; `no types match
+   the filter` means the module or path is wrong.
+3. Pick **one module** per batch (about 40 entries at most). Split a large module by file, and a
+   large file by type (an API client object with 100 methods is a batch of its own). Types come
    first: the coverage target counts types. Then the members of those types, since `search` ranks
    members too.
+4. Line numbers go stale as soon as you insert a comment above them. Either work through a file
+   **from the bottom up**, or rebuild (`codemap build --quiet`) and re-list the file between passes.
 
 ## 1. Write each comment
 
 For each target, **read the declaration and enough of its body and its callers** to say what it is
-for. Then write the comment.
+for. Then write the comment. For a thin client wrapper (a method that only calls a REST endpoint),
+read the server handler it calls too: that is where the permission rules and edge cases live, and
+"what it does" means what the server does.
 
 **The first sentence is the summary.** codemap cuts it at the first period followed by whitespace,
 or at the first `@tag`, and strips HTML, `{@link X}` and `{@code X}` to plain text. So:
@@ -61,10 +70,28 @@ or at the first `@tag`, and strips HTML, `{@link X}` and `{@code X}` to plain te
 - **One sentence, usually under ~20 words.** Detail goes in the following sentences or paragraphs,
   which the catalog doesn't show but readers of the code will.
 - Name the issue number when the code's own comments do (`(#704)`), as the codebase's style does.
+- **Nothing before the summary.** A comment that opens with a tag (`/** @deprecated use x */`)
+  has an empty summary and stays a target: put a sentence first, then the tag.
 - **If you can't tell what it does** after reading it and its callers, don't guess: leave it and
   list it in the PR description under "Not documented: unclear purpose".
 
 Match the file's existing comment style (tense, voice, issue references, line width).
+
+### Comments that are already there
+
+Fixing an existing comment is in scope when it stops an entry from getting the right summary, and
+it is still a comment-only change:
+
+- a doc comment sitting on the wrong declaration (two stacked above one item, the other bare): move
+  it to its own declaration;
+- a file-level comment placed directly above the first declaration, so it becomes that item's
+  summary: separate it with a blank line and a `//` or non-doc `/* */` comment, or move it to the
+  top of the file, and give the item its own;
+- a comment that opens with a tag, or that is now false (the code changed under it): add or correct
+  the first sentence.
+
+A summary that is merely weak or vague but not wrong is out of scope for the batch: list it in the
+PR description, so the batch stays reviewable.
 
 ### Where the comment goes
 
@@ -86,13 +113,16 @@ the goal.
 ## 2. Check each batch
 
 1. The code still builds, and the comments didn't change it:
-   - `git diff` shows only comment lines (`git diff --stat`, then read the diff).
+   - Only comment lines changed. This prints any changed line that isn't one (it should print
+     nothing): `git diff -U0 | grep -E '^[-+]' | grep -vE '^(\+\+\+|---)' | grep -vE '^[-+]\s*(/\*\*|/\*|\*|\*/|//)'`
+     (for Python, check docstring lines by eye). Then read the diff.
    - TypeScript: `npx tsc --noEmit` (with the project's tsconfig). Java: compile; if the project
      runs `-Xdoclint`, that catches malformed Javadoc (stray `</p>`, a bare `&`, `{@link}` to
      something that doesn't exist).
-2. The map picked them up: `codemap build --quiet && codemap stats` from the scratch directory, and
-   `targets.py --module <module>` again. Every comment you wrote should be gone from the list. One
-   still listed means the comment isn't where codemap looks (see "Where the comment goes").
+2. The map picked them up: `codemap build --quiet`, then `targets.py --module <module>` again
+   (`0 targets remaining` when done) and `targets.py --counts --module <module>` for the figures.
+   One still listed means the comment isn't where codemap looks (see "Where the comment goes") or
+   opens with a tag.
 3. Read the module's `.codemap/<module>.md` top to bottom, as the next assistant will. Each summary
    should make sense on its own line; fix any that don't.
 
@@ -101,7 +131,7 @@ the goal.
 Commit the batch (comments only; list the files you add, never `git add .`) and open a PR for human
 review. In the description give:
 
-- the module and the coverage before and after (from `codemap stats`);
+- the module and its coverage before and after, types and members (from `targets.py --counts`);
 - entries left undocumented, and why;
 - anything that looked wrong in the code while you read it (as notes for separate issues, not fixes).
 
