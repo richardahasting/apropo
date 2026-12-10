@@ -1,5 +1,5 @@
 {
-  "description": "Refresh the code map at session start and, in repos that use apropo, add the reuse rule to the session.",
+  "description": "Refresh the code map at session start and, in repos that use apropo, add the reuse rule to the session. If a repo turns on [write_check], also look for existing code before a new source file is written.",
   "hooks": {
     "SessionStart": [
       {
@@ -8,6 +8,18 @@
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh\"",
             "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/pre-write.sh\"",
+            "timeout": 15
           }
         ]
       }

@@ -35,6 +35,7 @@ class Config:
     output_dir: str = ".apropo"
     max_index_lines: int = 300
     min_type_coverage: float = 0.90
+    write_check: bool = False  # the plugin's PreToolUse hook on new files (hook.py)
     languages: frozenset[str] = field(init=False)
 
     def __post_init__(self) -> None:
@@ -111,6 +112,9 @@ def load_config(path: Path) -> Config:
 
     output = data.get("output", {})
     check = data.get("check", {})
+    write_check = data.get("write_check", {}).get("enabled", False)
+    if not isinstance(write_check, bool):
+        raise ConfigError(f"{path}: [write_check] enabled must be true or false")
     output_dir = output.get("dir", ".apropo")
     root = path.parent.resolve()
     if not isinstance(output_dir, str):
@@ -126,4 +130,5 @@ def load_config(path: Path) -> Config:
         output_dir=output_dir,
         max_index_lines=int(output.get("max_index_lines", 300)),
         min_type_coverage=float(check.get("min_type_coverage", 0.90)),
+        write_check=write_check,
     )

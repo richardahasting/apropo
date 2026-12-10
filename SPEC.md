@@ -191,6 +191,15 @@ Keyword ranking, implemented 2026-12-10 (`search.py`; the weights are constants 
 4. **`/apropo-backfill` skill.** Writes missing class-level doc comments, in batches by module, for human review. This is the one-time catch-up for existing codebases.
 5. **Phase 3, optional: PreToolUse hook on Write** for new source files. It runs `apropo search` on the new file's type name and feeds the candidates back before the write proceeds. It will be noisy until tuned.
 
+### The write-time check (built 2026-12-10, experimental, off by default)
+
+The plugin's PreToolUse hook on `Write` (`plugin/hooks/pre-write.sh`, then `apropo hook pre-write`; logic in `hook.py`). A repo turns it on with `[write_check] enabled = true`.
+
+- **When it runs:** only for a file that doesn't exist yet, inside a configured source, in a cataloged language. The shell wrapper exits without starting Python unless the session's `.apropo.toml` has a `[write_check]` table, because the hook fires on every Write in every session.
+- **What it asks:** the new file's public types are extracted with the map's own extractor, and each is searched by its name, summary and signature. Only vector results count: keyword scores have no calibrated floor, so without a vector index it stays quiet. A stale index starts the background embed rather than embedding inline.
+- **How it speaks:** `permissionDecision: "deny"` with the candidates as the reason, once per path per session. The model sees the reason; writing the file again goes through. The docs say `additionalContext` on PreToolUse arrives alongside the tool *result*, which is after the write, too late. The hook never returns `"allow"`, which would skip the user's permission prompt. Any error is silent.
+- **The noise threshold** is `hook.select_matches`. Measured on toodoo (jina-v2-base via Ollama, weak floor 0.732), cosine alone doesn't separate duplicates from neighbours. A true duplicate (CardHider vs archive) topped out at 0.861, but SlugGenerator vs share tokens reached 0.853 and WebhookRetryPolicy vs WebhookUrlPolicy 0.847, neither a duplicate. "Any non-weak hit" also fires on LunarPhase vs date utilities (0.760). Acceptance still to do: a week on toodoo, with the false-positive rate noted and the default set from it.
+
 ### The check (built 2026-12-10)
 
 - **Coverage:** type coverage must reach `[check] min_type_coverage` (default 0.90). The verdict uses the percentage as shown, so 89.99% doesn't "fail a 90% minimum". For an existing codebase, set the minimum to today's level and raise it as the backfill goes; a gate that fails every pull request from day one gets switched off.

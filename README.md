@@ -93,6 +93,9 @@ max_index_lines = 300              # default; INDEX.md never grows past this
 
 [check]
 min_type_coverage = 0.90           # default; used by `apropo check`
+
+[write_check]
+enabled = false                    # default; see below
 ```
 
 | Key | Meaning |
@@ -102,6 +105,7 @@ min_type_coverage = 0.90           # default; used by `apropo check`
 | `[[source]] exclude` | Globs relative to the source path: `**/` is any number of directories, `*` stays within one, `?` is one character. Hidden directories, `node_modules`, `site-packages` and `__pycache__` are always skipped. |
 | `[output] dir` | Where the map goes. It writes its own `.gitignore`, so it is never committed. |
 | `[check] min_type_coverage` | The share of types that must have a summary for `apropo check` to pass. |
+| `[write_check] enabled` | Experimental. With the plugin, when Claude is about to create a new source file, search the map for each public type in it and, if existing code looks like it does the same job, stop the write once and show the candidates. Writing the file again goes through. Needs a vector index; without one it stays quiet. |
 
 What counts as public, per language: Java, public and protected; TypeScript and JavaScript, exported; Python, no leading underscore, or exactly `__all__` when a module defines it. Undocumented boilerplate (constructors, getters, setters, overrides, properties) is left out. SPEC.md has the full rules.
 

@@ -51,6 +51,8 @@ def _build_parser() -> argparse.ArgumentParser:
     sub.add_parser("stats", help="counts, coverage, and modules missing summaries")
     sub.add_parser("setup", help="prefetch the tree-sitter grammars the config needs")
     sub.add_parser("mcp", help="serve `search` as an MCP tool on stdio (the Claude Code plugin starts this)")
+    hook = sub.add_parser("hook", help="the plugin's tool hooks (payload on stdin)")
+    hook.add_argument("event", choices=["pre-write"])
     return parser
 
 
@@ -61,6 +63,8 @@ def main(argv: list[str] | None = None) -> int:
         # it finds the config per call, not at startup.
         from apropo.mcp import serve
         return serve()
+    if args.command == "hook":
+        return _pre_write_hook(sys.stdin.read())
 
     config_path = find_config(Path.cwd())
     if config_path is None:
@@ -291,6 +295,75 @@ def _search(config: Config, terms: list[str], limit: int, *, keyword_only: bool 
     if text is None:
         return EXIT_FAILED
     print(text)
+    return EXIT_OK
+
+
+def _hook_vector_hits(config: Config, types: list[dict]):
+    """``vector_hits`` for the write check: (hits, floor) from an up-to-date index, or None.
+
+    Never embeds the catalog inline (a hook must be fast): a stale index just
+    starts the background embed, and the check stays quiet this time.
+    """
+    try:
+        embedder = _embedder_for(load_embedder_settings())
+    except ConfigError:
+        return lambda terms: None
+    if embedder is None:
+        return lambda terms: None
+    cands = candidates(types)
+    loaded = _vectors().matrix(config, [c.text for c in cands], embedder.id)
+    if loaded.matrix is None:
+        _spawn_embed(config)
+        return lambda terms: None
+
+    def hits(terms: list[str]):
+        query = embedder.embed_query(" ".join(terms))
+        return vector_search(cands, loaded.matrix, query, 10, floor=loaded.floor), loaded.floor
+    return hits
+
+
+def _pre_write_hook(payload_text: str) -> int:
+    """PreToolUse on Write: block a new file once if existing code looks like it does the same job.
+
+    Always exits 0. Silence lets the write through the normal permission flow;
+    the only decision it ever returns is "deny" (never "allow", which would skip
+    the user's permission prompt). Any failure is silent: a broken check must
+    never stop someone writing a file.
+    """
+    import json
+    from apropo.hook import first_time, format_findings, new_file_findings, repo_relative
+
+    try:
+        payload = json.loads(payload_text)
+        tool_input = payload.get("tool_input") or {}
+        file_path, content = tool_input.get("file_path"), tool_input.get("content")
+        if payload.get("tool_name") != "Write" or not isinstance(file_path, str) or not isinstance(content, str):
+            return EXIT_OK
+        target = Path(file_path)
+        # The session's repo, as the plugin's shell wrapper found it (not the
+        # file's directory: find_config resolves symlinks).
+        config_path = find_config(Path(os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or "."))
+        if config_path is None:
+            return EXIT_OK
+        config = load_config(config_path)
+        if not config.write_check:
+            return EXIT_OK
+        catalog = _fresh_catalog(config, notes=[])
+        if catalog is None:
+            return EXIT_OK
+        findings = new_file_findings(config, file_path, content, _hook_vector_hits(config, catalog["types"]))
+        if not findings:
+            return EXIT_OK
+        rel = repo_relative(config, target)
+        if rel is None or not first_time(config, str(payload.get("session_id", "")), rel):
+            return EXIT_OK
+        print(json.dumps({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": format_findings(rel, findings),
+        }}))
+    except Exception as e:  # noqa: BLE001 - see the docstring
+        print(f"apropo: write check skipped: {e}", file=sys.stderr)
     return EXIT_OK
 
 
