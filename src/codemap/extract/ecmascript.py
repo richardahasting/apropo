@@ -28,6 +28,9 @@ What counts as public API:
 * Undocumented boilerplate is trimmed, as in Java: constructors,
   ``get``/``set`` accessors, ``getX()``, and ``setX(v)`` are kept only if documented.
 * Overloads collapse into one entry, summarized by the first doc comment.
+* A function wrapped in a call with no doc comment takes its summary from the
+  call's longest string argument that has a function argument after it:
+  ``tool("Lists the boards.", schema, (c) => ...)``.
 
 Doc comments: the ``/** ... */`` comment immediately before the declaration,
 or before its ``export_statement`` when the declaration is wrapped in one
@@ -114,6 +117,8 @@ def _collect(decl: Node, anchor: Node, rel_path: str, module: str, stem: str,
             name = _text(declarator.child_by_field_name("name"))
             function = _function_value(value)
             if function is not None:
+                if summarize(raw_doc) is None and value.type == "call_expression":
+                    raw_doc = _wrapper_description(value)
                 _add(found, _function_entry(name, function, declarator, raw_doc, rel_path, module))
             elif value is not None and value.type == "object":
                 object_members = _object_members(value)
@@ -182,9 +187,79 @@ def _object_members(obj: Node) -> list[Member]:
         raw_doc = _doc_comment(node)
         if name.startswith("_") or (raw_doc and _HIDDEN_TAG.search(raw_doc)):
             continue
+        summary = summarize(raw_doc)
+        value = _unwrap(node.child_by_field_name("value")) if node.type == "pair" else None
+        if summary is None and value is not None and value.type == "call_expression":
+            summary = summarize(_wrapper_description(value))
         members.append(Member(name=name, signature=_callable_signature(name, function),
-                              line=key.start_point[0] + 1, summary=summarize(raw_doc)))
+                              line=key.start_point[0] + 1, summary=summary))
     return members
+
+
+_ESCAPES = {"\\n": "\n", "\\t": "\t", "\\r": "\r"}
+
+
+def _wrapper_description(call: Node) -> str | None:
+    """The description a wrapper call carries for the function it wraps, or None.
+
+    For a member with no doc comment whose value is a call wrapping a function,
+    such as toodoo's MCP tools::
+
+        whoami: tool(
+            "Return the Toodoo user that this API key authenticates as, including its kind " +
+            "(HUMAN or AGENT).",
+            {},
+            (client) => client.whoami()),
+
+    The returned text goes through the same ``summarize`` pipeline as a doc
+    comment (first sentence, markup stripped), so return the whole string.
+
+    Helpers: ``call.child_by_field_name("arguments").named_children`` are the
+    arguments; a literal is a ``string`` node (``_text(node)`` includes the
+    quotes) or ``template_string``; ``"a" + "b"`` is a ``binary_expression``
+    with ``left``/``right`` fields and its operator in ``child_by_field_name("operator")``.
+    ``_FUNCTION_VALUES`` holds the node types that are functions.
+    """
+    # Rule (Richard, 2026-12-10): the longest string argument that has a
+    # function argument after it. "Longest" passes over a short name such as
+    # tool("whoami", "Return the user...", fn); "a function after it" keeps
+    # t("some.i18n.key") and friends out.
+    arguments = call.child_by_field_name("arguments")
+    args = arguments.named_children if arguments is not None else []
+    last_function = max((i for i, a in enumerate(args) if a.type in _FUNCTION_VALUES), default=-1)
+    texts = [t for t in (_string_value(a) for a in args[:last_function]) if t]
+    return max(texts, key=len, default=None)
+
+
+def _string_value(node: Node) -> str | None:
+    """The text of a string literal, a substitution-free template, or a ``+`` chain of them."""
+    if node.type == "parenthesized_expression" and node.named_children:
+        return _string_value(node.named_children[0])
+    if node.type == "binary_expression":
+        operator = node.child_by_field_name("operator")
+        if operator is None or operator.type != "+":
+            return None
+        left = _string_value(node.child_by_field_name("left"))
+        right = _string_value(node.child_by_field_name("right"))
+        return left + right if left is not None and right is not None else None
+    if node.type == "template_string":
+        if any(c.type == "template_substitution" for c in node.named_children):
+            return None  # built at run time: not a fixed description
+        return _literal_body(node)
+    if node.type == "string":
+        return _literal_body(node)
+    return None
+
+
+def _literal_body(node: Node) -> str:
+    """A literal's text without its quotes, with simple escapes resolved."""
+    parts = []
+    for child in node.named_children:
+        text = child.text.decode("utf-8", errors="replace")  # raw: _text() trims, and "kind " + "(x" needs the space
+        if child.type == "escape_sequence":
+            text = _ESCAPES.get(text, text[1:])
+        parts.append(text)
+    return "".join(parts)
 
 
 def _members(body: Node | None) -> list[Member]:
