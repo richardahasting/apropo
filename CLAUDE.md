@@ -53,9 +53,9 @@ A CLI that writes a compact, searchable catalog of a codebase's public types and
 - One fixture repo per language, with golden-file tests of the generated output.
 - The real-world acceptance target is toodoo, checked out at `/home/richard/projects/toodoo`. Each milestone in SPEC.md has acceptance criteria measured against it.
 
-## Workflow (until a working prototype exists)
+## Workflow
 
-Richard and Claude are the only developers, and work is linear. Commit and push straight to `main`: no feature branches, PRs, or per-change GitHub issues. This overrides the global "never push to the default branch" and "issue before code" defaults for this repo only. Revisit once the prototype works. The other git safety rails still apply: never `git add .`, `--amend`, or `--no-verify`.
+Richard and Claude are the only developers, and work is linear. Commit and push straight to `main`: no feature branches, PRs, or per-change GitHub issues. This overrides the global "never push to the default branch" and "issue before code" defaults for this repo only. Reconfirmed on 2026-12-10, after the prototype worked and the repo went public ("for now, push to main"). The other git safety rails still apply: never `git add .`, `--amend`, or `--no-verify`.
 
 ## Project facts
 
