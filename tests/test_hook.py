@@ -8,7 +8,7 @@ import pytest
 
 from apropo import cli
 from apropo.config import load_config
-from apropo.hook import first_time, new_file_findings, repo_relative
+from apropo.hook import first_time, new_file_findings, repo_relative, select_matches
 from apropo.search import Hit
 
 CONFIG = """[project]
@@ -48,12 +48,12 @@ def repo(tmp_path, monkeypatch):
     return tmp_path
 
 
-def hit(path="src/p/Archiver.java", score=0.9, weak=False):
-    return Hit(score, "class", "Archiver", path, 4, "Archives a card.", f"{path}:4:Archiver", weak)
+def hit(path="src/p/Archiver.java", score=0.9, weak=False, title="Archiver"):
+    return Hit(score, "class", title, path, 4, "Archives a card.", f"{path}:4:{title}", weak)
 
 
 def strong(terms):
-    return [hit()], 0.7
+    return [hit(), hit(score=0.88, title="ArchiveController")], 0.7
 
 
 def findings(repo, rel="src/p/CardHider.java", content=NEW, vector_hits=strong):
@@ -62,7 +62,7 @@ def findings(repo, rel="src/p/CardHider.java", content=NEW, vector_hits=strong):
 
 def test_a_new_file_that_resembles_existing_code_is_found(repo):
     [f] = findings(repo)
-    assert f.new.name == "CardHider" and [h.title for h in f.matches] == ["Archiver"]
+    assert f.new.name == "CardHider" and [h.title for h in f.matches] == ["Archiver", "ArchiveController"]
 
 
 def test_an_existing_file_is_an_overwrite_not_a_new_file(repo):
@@ -79,11 +79,12 @@ def test_no_vector_index_means_silence_not_keyword_guesses(repo):
 
 
 def test_the_file_being_written_never_matches_itself(repo):
-    assert findings(repo, vector_hits=lambda t: ([hit(path="src/p/CardHider.java")], 0.7)) == []
+    same = lambda t: ([hit(path="src/p/CardHider.java"), hit(path="src/p/CardHider.java", score=0.89)], 0.7)
+    assert findings(repo, vector_hits=same) == []
 
 
 def test_weak_hits_are_never_reported(repo):
-    assert findings(repo, vector_hits=lambda t: ([hit(weak=True)], 0.7)) == []
+    assert findings(repo, vector_hits=lambda t: ([hit(weak=True), hit(weak=True)], 0.7)) == []
 
 
 def test_each_path_is_raised_once_per_session(repo):
@@ -126,6 +127,34 @@ def test_repo_relative_is_lexical(repo, tmp_path):
     config = load_config(repo / ".apropo.toml")
     assert repo_relative(config, repo / "src" / "x" / ".." / "p" / "A.java") == "src/p/A.java"
     assert repo_relative(config, repo.parent / "elsewhere" / "A.java") is None
+
+
+# --- The interruption policy, on the cases measured on toodoo (floor 0.732) ---
+
+TOODOO_FLOOR = 0.732
+
+
+@pytest.mark.parametrize("case, scores, fires", [
+    ("CardHider vs archive (duplicate)", [0.861, 0.837, 0.834, 0.822], True),
+    ("DueDateFormatter vs date code (duplicate)", [0.839, 0.835, 0.831, 0.826], True),
+    ("SlugGenerator vs share tokens (neighbour)", [0.853, 0.809, 0.798, 0.796], False),
+    ("WebhookRetryPolicy vs URL policy (neighbour)", [0.847, 0.814, 0.801, 0.791], False),
+    ("LunarPhase vs date utils (off topic)", [0.760, 0.746, 0.734, 0.728], False),
+])
+def test_policy_on_measured_cases(case, scores, fires):
+    hits = [hit(score=s, title=f"h{i}", weak=s < TOODOO_FLOOR) for i, s in enumerate(scores)]
+    assert bool(select_matches(None, hits, TOODOO_FLOOR)) is fires, case
+
+
+def test_policy_without_a_floor_stays_quiet():
+    assert select_matches(None, [hit(), hit(score=0.89)], None) == []
+
+
+def test_firings_are_logged_for_review(repo, monkeypatch, capsys):
+    run_hook(monkeypatch, capsys, payload(repo))
+    [entry] = json.loads((repo / ".apropo" / "cache" / "write-check-log.json").read_text())
+    assert entry["path"] == "src/p/CardHider.java"
+    assert entry["new"][0]["name"] == "CardHider" and entry["new"][0]["matches"][0]["score"] == 0.9
 
 
 # --- The CLI entry the plugin calls ---

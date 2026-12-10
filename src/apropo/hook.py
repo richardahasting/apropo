@@ -19,6 +19,7 @@ import json
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 
 from apropo.build import language_of
@@ -29,6 +30,11 @@ from apropo.render import ensure_real_dir, write_atomic
 from apropo.search import Hit, embedding_text
 
 MAX_PER_TYPE = 3
+MIN_MARGIN = 0.08    # best hit must beat the weak floor by this much (cosine)
+CLUSTER = 0.03       # hits this close to the best one count as agreeing with it
+MIN_AGREEING = 2     # one lone strong hit is usually a neighbour, not a duplicate
+LOG_FILE = "write-check-log.json"
+LOG_KEEP = 500
 SEEN_FILE = "write-check-seen.json"
 SEEN_KEEP = 200  # paths remembered across sessions, newest kept
 
@@ -44,14 +50,23 @@ class Finding:
 def select_matches(new: TypeEntry, hits: list[Hit], floor: float | None) -> list[Hit]:
     """Which of ``hits`` (vector-ranked, best first) are worth interrupting a write for.
 
-    ``hits`` already excludes the file being written. Each hit has a cosine
-    ``score`` and ``weak`` (True when it scores no better than an off-topic
-    query, i.e. below ``floor``). Return at most ``MAX_PER_TYPE``, or [] to stay
-    quiet. This is the noise threshold: every false positive costs the model a
-    blocked write and a re-read, so prefer silence when unsure.
+    Both must hold, else stay quiet:
+
+    * **Clearly on topic:** the best hit scores at least ``MIN_MARGIN`` above
+      the index's weak floor (an off-topic query's score).
+    * **Agreement:** at least ``MIN_AGREEING`` hits score within ``CLUSTER``
+      of the best one. Real duplicates on toodoo came back as a bunch (the
+      same feature in the service, controller, client and MCP layers); near
+      misses came back as one strong hit and a drop.
+
+    Measured on five toodoo cases (SPEC.md, "The write-time check"): it stops
+    the two duplicates and lets the three non-duplicates through. That is a
+    small sample; the trial week's log (``write-check-log.json``) is the real test.
     """
-    # TODO(Richard): the interruption policy. See the request in the session.
-    return [h for h in hits if not h.weak][:MAX_PER_TYPE]
+    if floor is None or not hits or hits[0].weak or hits[0].score < floor + MIN_MARGIN:
+        return []
+    cluster = [h for h in hits if not h.weak and hits[0].score - h.score <= CLUSTER]
+    return cluster[:MAX_PER_TYPE] if len(cluster) >= MIN_AGREEING else []
 
 
 def new_file_findings(config: Config, file_path: str, content: str,
@@ -128,6 +143,38 @@ def first_time(config: Config, session_id: str, rel_path: str) -> bool:
     except OSError:
         return False
     return True
+
+
+def log_firing(config: Config, rel_path: str, findings: list[Finding]) -> None:
+    """Append this firing to ``.apropo/cache/write-check-log.json`` for review.
+
+    The trial measures the false-positive rate from this log. Same symlink
+    guards as ``first_time``; a log that can't be written is skipped.
+    """
+    cache = config.output_path / "cache"
+    try:
+        ensure_real_dir(config.root, cache)
+    except (OSError, ValueError, ConfigError):
+        return
+    log_path = cache / LOG_FILE
+    entries: list = []
+    try:
+        if not log_path.is_symlink():
+            loaded = json.loads(log_path.read_text(encoding="utf-8"))
+            entries = loaded if isinstance(loaded, list) else []
+    except (OSError, ValueError):
+        pass
+    entries.append({
+        "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "path": rel_path,
+        "new": [{"name": f.new.name, "summary": f.new.summary,
+                 "matches": [{"title": h.title, "path": h.path, "line": h.line, "score": round(h.score, 3)}
+                             for h in f.matches]} for f in findings],
+    })
+    try:
+        write_atomic(log_path, json.dumps(entries[-LOG_KEEP:], indent=1))
+    except OSError:
+        pass
 
 
 def format_findings(rel_path: str, findings: list[Finding]) -> str:
