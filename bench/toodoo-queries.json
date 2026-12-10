@@ -1,0 +1,188 @@
+{
+ "about": "toodoo, 2026-12-10. 'query' uses toodoo's own nouns (card, sprint); 'outsider' is how someone new would say it. A result counts if its title contains any 'accept' string.",
+ "queries": [
+  {
+   "query": "remove a comment without really deleting it",
+   "outsider": "remove a comment without really deleting it",
+   "accept": [
+    "CardCommentService.deleteComment"
+   ]
+  },
+  {
+   "query": "cards a person is responsible for",
+   "outsider": "tasks a person is responsible for",
+   "accept": [
+    "getCardsByAssignee",
+    "findActiveCardsByAssignedTo"
+   ]
+  },
+  {
+   "query": "is this email a fake account used for testing",
+   "outsider": "is this email a fake account used for testing",
+   "accept": [
+    "DevTestAccounts.isTestAddress"
+   ]
+  },
+  {
+   "query": "lock out login after too many failed attempts",
+   "outsider": "lock out login after too many failed attempts",
+   "accept": [
+    "TooManyWrongCodesException"
+   ]
+  },
+  {
+   "query": "find cards by text",
+   "outsider": "find tickets by text",
+   "accept": [
+    "CardService.searchCards",
+    "searchCardsInBoard",
+    "searchApi"
+   ]
+  },
+  {
+   "query": "user bug reports and feature requests",
+   "outsider": "user bug reports and feature requests",
+   "accept": [
+    "Feedback"
+   ]
+  },
+  {
+   "query": "is the sprint running right now",
+   "outsider": "is the iteration running right now",
+   "accept": [
+    "Sprint.isCurrentlyActive"
+   ]
+  },
+  {
+   "query": "store an in-app alert for a user",
+   "outsider": "store an in-app alert for a user",
+   "accept": [
+    "NotificationRepository",
+    "NotificationService"
+   ]
+  },
+  {
+   "query": "hide a card from the board without deleting it",
+   "outsider": "hide a task from the board without deleting it",
+   "accept": [
+    "archiveCard"
+   ]
+  },
+  {
+   "query": "send the one-time login code by mail",
+   "outsider": "send the one-time login code by mail",
+   "accept": [
+    "EmailService.sendOtp"
+   ]
+  },
+  {
+   "query": "change someone's display name and profile picture",
+   "outsider": "change someone's display name and profile picture",
+   "accept": [
+    "UserController.updateUser",
+    "updateNameAndAvatar",
+    "updateProfile"
+   ]
+  },
+  {
+   "query": "history of changes made to a card",
+   "outsider": "history of changes made to a task",
+   "accept": [
+    "CardActivityService"
+   ]
+  },
+  {
+   "query": "list the checklist items under a card",
+   "outsider": "list the to-do items under a task",
+   "accept": [
+    "getChecklistsByCard",
+    "ChecklistService",
+    "CardChecklist"
+   ]
+  },
+  {
+   "query": "count how many comments a card has",
+   "outsider": "count how many replies a task has",
+   "accept": [
+    "countByCardAndIsDeletedFalse",
+    "countCommentsOnCard"
+   ]
+  },
+  {
+   "query": "attach a file to a card",
+   "outsider": "attach a file to a card",
+   "accept": [
+    "CardAttachmentService"
+   ]
+  },
+  {
+   "query": "show a timestamp as local date and time",
+   "outsider": "show a timestamp as local date and time",
+   "accept": [
+    "formatDateTime"
+   ]
+  },
+  {
+   "query": "can this user see this board",
+   "outsider": "can this user see this board",
+   "accept": [
+    "checkAccess",
+    "PermissionService",
+    "canUserIdAccessBoard",
+    "canOpenBoard"
+   ]
+  },
+  {
+   "query": "cross-origin request settings",
+   "outsider": "cross-origin request settings",
+   "accept": [
+    "CorsConfig"
+   ]
+  },
+  {
+   "query": "send a daily summary email",
+   "outsider": "send a daily summary email",
+   "accept": [
+    "EmailDigestService",
+    "sendDigestEmail"
+   ]
+  },
+  {
+   "query": "turn a Date into YYYY-MM-DD",
+   "outsider": "turn a Date into YYYY-MM-DD",
+   "accept": [
+    "toLocalDateStr"
+   ]
+  },
+  {
+   "query": "connect a GitHub repository to a board",
+   "outsider": "connect a GitHub repository to a board",
+   "accept": [
+    "GitHubIntegrationService",
+    "GitHubIntegration"
+   ]
+  },
+  {
+   "query": "cards that block other cards",
+   "outsider": "tasks that block other tasks",
+   "accept": [
+    "CardDependency"
+   ]
+  },
+  {
+   "query": "background thread pool for sending email",
+   "outsider": "background thread pool for sending email",
+   "accept": [
+    "AsyncConfig.EmailExecutor",
+    "AsyncConfig"
+   ]
+  },
+  {
+   "query": "sum of hours logged by a user between two dates",
+   "outsider": "sum of hours logged by a user between two dates",
+   "accept": [
+    "getTotalHoursForUserBetweenDates"
+   ]
+  }
+ ]
+}

@@ -76,6 +76,13 @@ def load_config(path: Path) -> Config:
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"{path}: invalid TOML: {e}") from e
 
+    if "embedder" in data:
+        # The repo must not choose where its code gets sent: see settings.py.
+        raise ConfigError(
+            f"{path}: [embedder] can't be set in a repo's config; it belongs in the user's "
+            "~/.config/codemap/config.toml"
+        )
+
     project = data.get("project", {})
     name = project.get("name")
     if not isinstance(name, str) or not name.strip():

@@ -124,10 +124,34 @@ Formats a start/end pair as a human-readable range.
 | Command | Purpose |
 |---|---|
 | `codemap build [--quiet]` | Generate or refresh `.codemap/`. Incremental by default. |
-| `codemap search <terms...> [-n N]` | Rank types and methods by name and summary match. Prints top N (default 10) with path and summary. Refreshes the map first, so it sees code written earlier in the session. |
+| `codemap search <terms...> [-n N] [--keyword]` | Find types and methods that match a description. Ranks by vectors when an embedder is configured, otherwise by keywords. Prints the top N (default 10) with path and summary, and marks weak matches. Refreshes the map first, so it sees code written earlier in the session. |
+| `codemap embed [--quiet]` | Bring the vector index up to date. The hook runs it in the background. |
 | `codemap check` | Exit nonzero if coverage is below threshold, or if public types added since `--base <ref>` lack summaries. For CI. |
 | `codemap stats` | Counts, coverage (by language and kind), and the modules with the most types missing summaries. Refreshes the map first. |
-| `codemap setup` | Prefetch the tree-sitter grammars the config needs. Run once after install; the plugin runs it too. |
+| `codemap setup` | Prefetch the tree-sitter grammars the config needs, and check the embedder (downloading the local model if that is the choice). Run once after install; the plugin runs it too. |
+
+### Vector search (adopted 2026-12-10)
+
+`search` ranks by embedding similarity when an embedder is configured. It uses keyword ranking for a lone identifier (`DateRangeFormatter`, `parse_date`, `Card.archive`: a lookup, not a description), for `--keyword`, and whenever vectors are unavailable. In those fallback cases it says why on stderr.
+
+- **The user chooses the embedder, never the repo.** The choice lives in `~/.config/codemap/config.toml` (`[embedder] kind = "ollama" | "local" | "none" | "auto"`, with `[embedder.ollama]` url/model and `[embedder.local]` model), overridden by `CODEMAP_EMBEDDER` / `CODEMAP_EMBED_URL` / `CODEMAP_EMBED_MODEL`. A `[embedder]` table in `.codemap.toml` is a config error: a cloned repo must not be able to send its reader's code to a server it names. `auto` (the default) means `local` if `codemap[local]` is installed, else `none`.
+- **Ollama:** `jina/jina-embeddings-v2-base-en` by default, the model OpenBrain uses. This is the setting on our machines (the macmini).
+- **Local (embedded):** fastembed (ONNX, no PyTorch) as the optional `codemap[local]` extra. The default is `jinaai/jina-embeddings-v2-small-en` (120 MB, downloaded once to `~/.cache/codemap/models`). Chosen by measurement on linuxserver's CPU:
+
+  | model | cold embed, toodoo | load per search | domain / outsider (top-5, MRR) |
+  |---|---|---|---|
+  | jina-v2-base (as Ollama) | 60 s | 0.7 s | 23/24 0.80 · 21/24 0.65 |
+  | **jina-v2-small** | **9–12 s** | 0.3 s | 20/24 0.65–0.69 · 18–19/24 0.55 |
+  | potion-base-8M (static) | 0.1 s | 0.03 s | 19/24 0.52 · 19/24 0.46 |
+  | bge-small, granite-small | ~36 s | | ~20/24 ~0.6 · ≤16/24 |
+  | snowflake-arctic xs/s | | | 9–11/24, poor |
+
+  Any fastembed model can be set; potion is the choice for instant results on weak hardware.
+- **What gets embedded:** the name as search results show it, in words (`Sprint.Status` → "sprint status"; a member carries its type: "card service archive card"), then the summary. An entry with no summary gets its signature's words instead. Measured: name alone scores 16/24 (0.42), worse than keyword search, so the summaries carry most of the meaning. Adding signatures to documented entries diluted them. Vectors are cached per entry by a hash of this text and per embedder (`.codemap/cache/vectors-<id>.npz`, float16, read with `allow_pickle=False`), so only changed entries re-embed, and switching embedders keeps both indexes.
+- **Texts are sorted by length before batching.** Batches pad to their longest text, so sorting made cold embeds 2.5× faster.
+- **Weak matches.** Vector search always returns *something*. "knit a scarf" scores 0.68 to 0.77 against toodoo, overlapping real matches (0.76 to 0.91), so no fixed cutoff works, and raw cosine scales differ by model anyway. At index time, 16 off-topic probe queries are run against the index, and their 90th-percentile top score becomes that index's floor. Hits below it are shown but marked `[weak match]`; if all are below, the output says there are no close matches. Labelled, not cut, so a borderline right answer isn't hidden.
+- **Hook cost.** `build --quiet` checks whether the index is behind and, if so, starts `codemap embed --quiet` detached: `python -P` (so the repo isn't on `sys.path`), `start_new_session`, stderr to `.codemap/cache/embed.log` opened with `O_NOFOLLOW`, and a non-blocking `flock` so two sessions don't both embed. A search with up to 256 missing entries embeds them inline; more than that, it uses keywords and says the index is being built. Warm hook: 0.18 s with vectors on, 0.08 s off (numpy is only imported when an embedder is on).
+- **Shipped-path benchmark:** `bench/search_eval.py` with `bench/toodoo-queries.json` scores the real `search` code against the configured embedder. On toodoo (3,949 entries): Ollama 23/24, MRR 0.83; local 20/24, 0.69; keyword 18/24, 0.45.
 
 ### Search ranking
 
@@ -195,4 +219,4 @@ Keyword ranking, implemented 2026-12-10 (`search.py`; the weights are constants 
    | vectors | 23/24 | 0.80 |
    | hybrid, reciprocal rank fusion | 20/24 | 0.72 |
 
-   With outsider wording ("task" for card, "iteration" for sprint), all three drop: 16, 21 and 18 of 24. Vectors win on paraphrase, which is exactly the duplication case: the would-be duplicate is described in different words from the existing code. Plain RRF *loses* to vectors alone, because on paraphrased queries keyword search's top 5 is mostly noise and RRF gives it an equal vote. Costs: 37 s to embed all 3,709 entries cold over the LAN (incremental after that, cached per entry by text hash), 62 ms to embed a query. Not yet decided: whether to adopt, where the embedder runs (Ollama URL vs. in-process model), and how to keep the SessionStart hook fast when a cold embed takes 37 s.
+   With outsider wording ("task" for card, "iteration" for sprint), all three drop: 16, 21 and 18 of 24. Vectors win on paraphrase, which is exactly the duplication case: the would-be duplicate is described in different words from the existing code. Plain RRF *loses* to vectors alone, because on paraphrased queries keyword search's top 5 is mostly noise and RRF gives it an equal vote. Costs: 37 s to embed all 3,709 entries cold over the LAN (incremental after that, cached per entry by text hash), 62 ms to embed a query. **Decided 2026-12-10:** adopt, with Ollama for us and a local model for everyone else, the user's choice. See "Vector search" under Architecture.

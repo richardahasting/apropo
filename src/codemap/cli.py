@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -11,13 +12,17 @@ from codemap import __version__
 from codemap.build import build
 from codemap.config import Config, ConfigError, find_config, load_config
 from codemap.extract import GrammarUnavailable, load_grammars
-from codemap.render import load_catalog
-from codemap.search import format_hits, search
+from codemap.render import ensure_real_dir, load_catalog
+from codemap.search import candidates, entry_texts, format_hits, looks_like_identifier, search, vector_search
+from codemap.settings import load_embedder_settings, settings_path
 from codemap.stats import format_stats
 
 EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_USAGE = 2
+# A search embeds up to this many new entries itself (a few seconds at most);
+# more than that goes to a background job, and this search uses keywords.
+INLINE_EMBED_MAX = 256
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -33,6 +38,10 @@ def _build_parser() -> argparse.ArgumentParser:
     search = sub.add_parser("search", help="find types and methods by name and summary")
     search.add_argument("terms", nargs="+")
     search.add_argument("-n", "--limit", type=int, default=10, help="most results to show (default 10)")
+    search.add_argument("--keyword", action="store_true", help="keyword ranking only, even if vectors are on")
+
+    embed = sub.add_parser("embed", help="bring the vector index up to date (the hook runs this in the background)")
+    embed.add_argument("--quiet", action="store_true", help="print nothing unless it fails")
 
     check = sub.add_parser("check", help="exit nonzero if coverage is below threshold")
     check.add_argument("--base", help="git ref: also fail on new public types without summaries")
@@ -62,7 +71,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "setup":
             return _setup(config)
         if args.command == "search":
-            return _search(config, args.terms, args.limit)
+            return _search(config, args.terms, args.limit, keyword_only=args.keyword)
+        if args.command == "embed":
+            return _embed(config, quiet=quiet)
         if args.command == "stats":
             return _stats(config)
     except (ConfigError, GrammarUnavailable) as e:
@@ -82,6 +93,7 @@ def _build(config: Config, *, quiet: bool, force: bool) -> int:
     result = build(config, force=force)
     index = os.path.relpath(config.output_path / "INDEX.md")
     coverage = round(100 * result.coverage)
+    background = _start_embed_if_needed(config)
     if quiet:
         line = (f"codemap: {result.types} types indexed ({coverage}% summarized). "
                 f"Check {index} before creating new classes or methods.")
@@ -92,6 +104,8 @@ def _build(config: Config, *, quiet: bool, force: bool) -> int:
     print(f"codemap: {result.files} files ({result.parsed} parsed, {result.reused} cached) "
           f"in {result.seconds:.2f}s: {result.types} types, {coverage}% summarized"
           f"{'' if result.wrote else ', unchanged'} -> {index}")
+    if background:
+        print(f"codemap: embedding {background} entries in the background (or run `codemap embed`)")
     for path, message in result.errors[:10]:
         print(f"  failed: {path}: {message}", file=sys.stderr)
     if len(result.errors) > 10:
@@ -102,6 +116,18 @@ def _build(config: Config, *, quiet: bool, force: bool) -> int:
 def _setup(config: Config) -> int:
     grammars = load_grammars(config.languages)
     print(f"codemap: grammars ready: {', '.join(grammars)}")
+    settings = load_embedder_settings()
+    embedder = make_embedder(settings)
+    if embedder is None:
+        print("codemap: embedder off: search uses keyword ranking. For vector search, set\n"
+              f"  [embedder] kind = \"ollama\" (with url) or \"local\" in {settings_path()},\n"
+              "  and for local: pip install 'codemap[local]'")
+        return EXIT_OK
+    try:
+        print(f"codemap: embedder ready: {embedder.check()} (from {settings.source})")
+    except _unavailable() as e:
+        print(f"codemap: embedder not usable: {e}", file=sys.stderr)
+        return EXIT_FAILED
     return EXIT_OK
 
 
@@ -126,11 +152,103 @@ def _fresh_catalog(config: Config) -> dict | None:
     return catalog
 
 
-def _search(config: Config, terms: list[str], limit: int) -> int:
+def make_embedder(settings):
+    """The configured embedder, or None. Imported late: it pulls in numpy (~0.1 s)."""
+    if settings.kind == "none":
+        return None
+    from codemap.embed import make_embedder as make
+    return make(settings)
+
+
+def _vectors():
+    from codemap import vectors
+    return vectors
+
+
+def _unavailable():
+    from codemap.embed import EmbedderUnavailable
+    return EmbedderUnavailable
+
+
+def _note(message: str) -> None:
+    print(f"codemap: {message}", file=sys.stderr)
+
+
+def _start_embed_if_needed(config: Config) -> int:
+    """Start ``codemap embed`` in the background if the vector index is behind.
+
+    Returns how many entries it will embed (0: nothing started). Runs inside
+    the SessionStart hook, so it never raises and never waits.
+    """
+    try:
+        embedder = make_embedder(load_embedder_settings())
+        catalog = load_catalog(config.output_path) if embedder else None
+        if catalog is None:
+            return 0
+        missing = _vectors().state(config, entry_texts(catalog["types"]), embedder.id).missing
+        if missing:
+            _spawn_embed(config)
+        return missing
+    except Exception:
+        return 0
+
+
+def _spawn_embed(config: Config) -> None:
+    log_dir = config.output_path / "cache"
+    ensure_real_dir(config.root, log_dir)
+    log = os.open(log_dir / "embed.log", os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o644)
+    try:
+        # -P: don't put the working directory (the repo, possibly hostile) on sys.path.
+        subprocess.Popen(
+            [sys.executable, "-P", "-m", "codemap", "embed", "--quiet"],
+            cwd=config.root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=log,
+            start_new_session=True,
+        )
+    finally:
+        os.close(log)
+
+
+def _vector_hits(config: Config, types: list[dict], terms: list[str], limit: int):
+    """Rank by vectors, or return None (after saying why) to fall back to keywords."""
+    try:
+        embedder = make_embedder(load_embedder_settings())
+    except ConfigError as e:
+        _note(f"{e}; using keyword ranking")
+        return None
+    if embedder is None:
+        return None
+    vectors = _vectors()
+    cands = candidates(types)
+    texts = [c.text for c in cands]
+    try:
+        loaded = vectors.matrix(config, texts, embedder.id)
+        if loaded.matrix is None and loaded.missing <= INLINE_EMBED_MAX:
+            with vectors.exclusive(config) as mine:
+                if mine:
+                    vectors.update(config, texts, embedder)
+            loaded = vectors.matrix(config, texts, embedder.id)
+        if loaded.matrix is None:
+            _spawn_embed(config)
+            _note(f"the vector index is missing {loaded.missing} entries and is being built in the background; "
+                  "using keyword ranking for now")
+            return None
+        query = embedder.embed_query(" ".join(terms))
+        return vector_search(cands, loaded.matrix, query, limit, floor=loaded.floor)
+    except (_unavailable(), OSError, ConfigError) as e:
+        _note(f"vector search unavailable ({e}); using keyword ranking")
+        return None
+
+
+def _search(config: Config, terms: list[str], limit: int, *, keyword_only: bool = False) -> int:
     catalog = _fresh_catalog(config)
     if catalog is None:
         return EXIT_FAILED
-    hits = search(catalog["types"], terms, limit=max(1, limit))
+    limit = max(1, limit)
+    hits = None
+    if not keyword_only and not looks_like_identifier(terms):
+        hits = _vector_hits(config, catalog["types"], terms, limit)
+    if hits is None:
+        hits = search(catalog["types"], terms, limit=limit)
     if not hits:
         print(f"codemap: nothing matches {' '.join(terms)!r}")
         return EXIT_OK
@@ -143,4 +261,42 @@ def _stats(config: Config) -> int:
     if catalog is None:
         return EXIT_FAILED
     print(format_stats(catalog, config.min_type_coverage))
+    print(_vector_status(config, catalog))
+    return EXIT_OK
+
+
+def _vector_status(config: Config, catalog: dict) -> str:
+    try:
+        embedder = make_embedder(load_embedder_settings())
+    except ConfigError as e:
+        return f"\nVectors: settings error: {e}"
+    if embedder is None:
+        return "\nVectors: off (keyword search only; see `codemap setup`)"
+    st = _vectors().state(config, entry_texts(catalog["types"]), embedder.id)
+    return f"\nVectors: {embedder.id}, {st.total - st.missing} of {st.total} entries embedded"
+
+
+def _embed(config: Config, *, quiet: bool) -> int:
+    catalog = _fresh_catalog(config)
+    if catalog is None:
+        return EXIT_FAILED
+    embedder = make_embedder(load_embedder_settings())
+    if embedder is None:
+        if not quiet:
+            print("codemap: the embedder is off (keyword search only); see `codemap setup`")
+        return EXIT_OK
+    vectors = _vectors()
+    with vectors.exclusive(config) as mine:
+        if not mine:
+            if not quiet:
+                print("codemap: another `codemap embed` is already running here")
+            return EXIT_OK
+        try:
+            result = vectors.update(config, entry_texts(catalog["types"]), embedder)
+        except _unavailable() as e:
+            _note(f"embedding failed: {e}")
+            return EXIT_FAILED
+    if not quiet:
+        print(f"codemap: {result.embedded} of {result.total} entries embedded "
+              f"in {result.seconds:.1f}s with {embedder.id}")
     return EXIT_OK

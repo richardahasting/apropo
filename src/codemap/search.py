@@ -98,71 +98,86 @@ class Hit:
     line: int
     summary: str | None
     owner: str  # the type's path:line:name, for the per-type cap
+    weak: bool = False  # vector score no better than an off-topic search
 
 
 @dataclass
-class _Candidate:
+class Candidate:
     hit: Hit
     fields: dict[str, _Field]
     name_key: str
+    text: str  # what the embedder sees for this entry
 
 
-def _candidates(types: list[dict]) -> list[_Candidate]:
+def embedding_text(name: str, summary: str | None, signature: str | None = None) -> str:
+    """The text a vector represents: the name in words, then the summary.
+
+    ``CardService.archiveCard`` -> "card service archive card: Archive a card
+    (soft delete)." An entry with no summary gets its signature's words
+    instead, so an undocumented ``uploadFile(Long cardId, MultipartFile file)``
+    still says "file" and "card". Measured 2026-12-10 (SPEC.md): the signature
+    helps undocumented entries but dilutes documented ones, so it is used only
+    when there is no summary. Changing this re-embeds everything: vectors are
+    cached by a hash of this text.
+    """
+    text = " ".join(words(name))
+    if summary:
+        return f"{text}: {summary}"
+    if signature:
+        return f"{text} ({' '.join(words(signature))})"
+    return text
+
+
+def _type_text(t: dict) -> str:
+    # Embed the name as search results display it: the signature up to "(" (a
+    # record's own name), else the qualified name (``Sprint.Status``). This
+    # exact rule measured best of the variants tried on toodoo (SPEC.md): MRR
+    # 0.83 against 0.74 for always-qualified or always-own names. With 24
+    # queries a difference that size is only a few queries; re-measure with
+    # bench/search_eval.py before changing it.
+    shown = t.get("signature") or t["name"]
+    return embedding_text(shown.split("(")[0], t.get("summary"), shown)
+
+
+def _member_text(t: dict, m: dict) -> str:
+    return embedding_text(f"{t['name']}.{m['signature'].split('(')[0]}", m.get("summary"), m.get("signature"))
+
+
+def entry_texts(types: list[dict]) -> list[str]:
+    """Embedding texts in ``candidates`` order, without building the keyword fields."""
+    out = []
+    for t in types:
+        out.append(_type_text(t))
+        out.extend(_member_text(t, m) for m in t.get("members", []))
+    return out
+
+
+def candidates(types: list[dict]) -> list[Candidate]:
+    """Every type and member of the catalog, in a fixed order shared by both rankers."""
     out = []
     for t in types:
         owner = f"{t['path']}:{t['line']}:{t['name']}"
         type_words = _Field(set(words(t["name"])))
-        out.append(_Candidate(
+        out.append(Candidate(
             Hit(0.0, t["kind"], t.get("signature") or t["name"], t["path"], t["line"], t.get("summary"), owner),
             {"name": type_words, "summary": _Field(set(words(t.get("summary") or ""))),
              "context": _Field(set(words(t["module"])))},
             t["name"].lower(),
+            _type_text(t),
         ))
         for m in t.get("members", []):
-            out.append(_Candidate(
+            out.append(Candidate(
                 Hit(0.0, "member", f"{t['name']}.{m['signature']}", t["path"], m["line"], m.get("summary"), owner),
                 {"name": _Field(set(words(m["name"]))), "summary": _Field(set(words(m.get("summary") or ""))),
                  "context": type_words},
                 m["name"].lower(),
+                _member_text(t, m),
             ))
     return out
 
 
-def search(types: list[dict], terms: list[str], limit: int = 10) -> list[Hit]:
-    """Rank ``types`` (codemap.json's list) against ``terms``; best first, at most ``limit``."""
-    query = query_words(terms)
-    if not query:
-        return []
-    stems = [stem(q) for q in query]
-    whole = "".join(query)
-    candidates = _candidates(types)
-
-    # One pass for raw per-word match strength; document frequency falls out of it.
-    matched: list[tuple[_Candidate, list[float]]] = []
-    df = [0] * len(query)
-    for c in candidates:
-        per_word = [
-            max(FIELD_WEIGHTS[f] * _quality(q, qs, field) for f, field in c.fields.items())
-            for q, qs in zip(query, stems)
-        ]
-        if any(per_word):
-            matched.append((c, per_word))
-            for i, s in enumerate(per_word):
-                df[i] += s > 0
-    idf = [math.log(1 + len(candidates) / n) if n else 0.0 for n in df]
-
-    hits = []
-    for c, per_word in matched:
-        found = sum(1 for s in per_word if s > 0)
-        score = sum(s * w for s, w in zip(per_word, idf)) * (found / len(query)) ** 2
-        if c.name_key == whole:
-            score *= WHOLE_NAME_BONUS
-        if c.hit.kind == "member":
-            score *= MEMBER_FACTOR
-        c.hit.score = score
-        hits.append(c.hit)
-
-    hits.sort(key=lambda h: (-h.score, h.path, h.line))
+def _cap(hits: list[Hit], limit: int) -> list[Hit]:
+    """Best first, at most ``limit``, and at most MAX_PER_TYPE members of any one type."""
     shown: list[Hit] = []
     per_type: dict[str, int] = {}
     for h in hits:
@@ -176,11 +191,88 @@ def search(types: list[dict], terms: list[str], limit: int = 10) -> list[Hit]:
     return shown
 
 
+_IDENTIFIER = re.compile(r"[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*")
+
+
+def looks_like_identifier(terms: list[str]) -> bool:
+    """A lone ``DateRangeFormatter``, ``parse_date`` or ``Card.archive``: a lookup, not a description.
+
+    Keyword ranking is exact for those; vectors are for describing what you want.
+    """
+    if len(terms) != 1 or not _IDENTIFIER.fullmatch(terms[0]):
+        return False
+    term = terms[0]
+    return "_" in term or "." in term or any(ch.isupper() for ch in term[1:])
+
+
+def vector_search(cands: list[Candidate], matrix, query_vector, limit: int = 10,
+                  floor: float | None = None) -> list[Hit]:
+    """Rank by cosine similarity. ``matrix`` rows are unit vectors aligned with ``cands``.
+
+    Hits scoring below ``floor`` are kept but marked weak: the cutoff between a
+    real match and noise overlaps (SPEC.md), so the reader gets told rather
+    than a borderline right answer being hidden.
+    """
+    import numpy as np
+
+    scores = matrix @ query_vector
+    pool = min(len(cands), max(limit * (MAX_PER_TYPE + 1) * 4, 200))
+    top = np.argpartition(-scores, pool - 1)[:pool] if pool < len(cands) else np.arange(len(cands))
+    hits = []
+    for i in sorted(top, key=lambda i: -scores[i]):
+        h = cands[i].hit
+        score = float(scores[i])
+        weak = floor is not None and score < floor
+        hits.append(Hit(score, h.kind, h.title, h.path, h.line, h.summary, h.owner, weak))
+    return _cap(hits, limit)
+
+
+def search(types: list[dict], terms: list[str], limit: int = 10) -> list[Hit]:
+    """Rank ``types`` (codemap.json's list) against ``terms``; best first, at most ``limit``."""
+    query = query_words(terms)
+    if not query:
+        return []
+    stems = [stem(q) for q in query]
+    whole = "".join(query)
+    cands = candidates(types)
+
+    # One pass for raw per-word match strength; document frequency falls out of it.
+    matched: list[tuple[Candidate, list[float]]] = []
+    df = [0] * len(query)
+    for c in cands:
+        per_word = [
+            max(FIELD_WEIGHTS[f] * _quality(q, qs, field) for f, field in c.fields.items())
+            for q, qs in zip(query, stems)
+        ]
+        if any(per_word):
+            matched.append((c, per_word))
+            for i, s in enumerate(per_word):
+                df[i] += s > 0
+    idf = [math.log(1 + len(cands) / n) if n else 0.0 for n in df]
+
+    hits = []
+    for c, per_word in matched:
+        found = sum(1 for s in per_word if s > 0)
+        score = sum(s * w for s, w in zip(per_word, idf)) * (found / len(query)) ** 2
+        if c.name_key == whole:
+            score *= WHOLE_NAME_BONUS
+        if c.hit.kind == "member":
+            score *= MEMBER_FACTOR
+        c.hit.score = score
+        hits.append(c.hit)
+
+    hits.sort(key=lambda h: (-h.score, h.path, h.line))
+    return _cap(hits, limit)
+
+
 def format_hits(hits: list[Hit]) -> str:
     """Two lines per hit: what and where, then the summary. Compact enough for a model to read."""
     lines = []
+    if hits and all(h.weak for h in hits):
+        lines.append("(no close matches; the nearest entries are below, probably unrelated)")
     for h in hits:
         label = "" if h.kind in ("class", "member") else f" ({h.kind})"
-        lines.append(f"{h.title}{label} — {h.path}:{h.line}")
+        weak = "  [weak match]" if h.weak and not all(x.weak for x in hits) else ""
+        lines.append(f"{h.title}{label} — {h.path}:{h.line}{weak}")
         lines.append(f"    {h.summary or NO_SUMMARY}")
     return "\n".join(lines)

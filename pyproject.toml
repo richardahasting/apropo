@@ -14,10 +14,14 @@ dependencies = [
     # cached per pack version, so an unplanned upgrade means a re-download.
     "tree-sitter-language-pack==2.1.0",
     "tree-sitter>=0.25,<0.28",
+    # Vector search: the index file and cosine ranking, whichever embedder is used.
+    "numpy>=1.26",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+# In-process embedder (ONNX, no PyTorch). Without it, vector search needs Ollama.
+local = ["fastembed>=0.9,<0.10"]
 
 [project.scripts]
 codemap = "codemap.cli:main"
