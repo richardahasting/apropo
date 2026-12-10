@@ -109,15 +109,17 @@ def first_time(config: Config, session_id: str, rel_path: str) -> bool:
     """
     cache = config.output_path / "cache"
     seen_path = cache / SEEN_FILE
+    try:
+        ensure_real_dir(config.root, cache)  # refuses a symlink anywhere on the way, not just at the end
+    except (OSError, ValueError, ConfigError):
+        return False
     seen: list = []
     try:
-        ensure_real_dir(config.root, cache)
         if not seen_path.is_symlink():
             loaded = json.loads(seen_path.read_text(encoding="utf-8"))
             seen = loaded if isinstance(loaded, list) else []
-    except (OSError, ValueError, ConfigError):
-        if not cache.is_dir() or cache.is_symlink():
-            return False
+    except (OSError, ValueError):
+        pass  # missing or unreadable: start a fresh list
     key = f"{session_id}:{rel_path}"
     if key in seen:
         return False

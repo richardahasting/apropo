@@ -113,6 +113,15 @@ def test_a_symlinked_cache_dir_means_silence_not_a_write(repo, tmp_path_factory)
     assert list(elsewhere.iterdir()) == []
 
 
+def test_a_symlinked_output_dir_means_silence_not_a_write(repo, tmp_path_factory):
+    config = load_config(repo / ".apropo.toml")
+    elsewhere = tmp_path_factory.mktemp("elsewhere")
+    (elsewhere / "cache").mkdir()
+    (repo / ".apropo").symlink_to(elsewhere, target_is_directory=True)
+    assert not first_time(config, "s1", "src/p/A.java")
+    assert list((elsewhere / "cache").iterdir()) == []
+
+
 def test_repo_relative_is_lexical(repo, tmp_path):
     config = load_config(repo / ".apropo.toml")
     assert repo_relative(config, repo / "src" / "x" / ".." / "p" / "A.java") == "src/p/A.java"
