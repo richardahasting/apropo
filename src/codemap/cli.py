@@ -101,8 +101,11 @@ def _build(config: Config, *, quiet: bool, force: bool) -> int:
     coverage = round(100 * result.coverage)
     background = _start_embed_if_needed(config)
     if quiet:
+        # Lead with search: reading module files by hand is keyword matching,
+        # and misses code described in other words (acceptance runs, 2026-12-10).
         line = (f"codemap: {result.types} types indexed ({coverage}% summarized). "
-                f"Check {index} before creating new classes or methods.")
+                f"Before creating a new class or method, run `codemap search <what it does>`; "
+                f"overview in {index}.")
         if result.errors:
             line += f" ({len(result.errors)} files failed; run `codemap build` for details.)"
         print(line)
