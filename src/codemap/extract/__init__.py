@@ -38,11 +38,32 @@ def grammar_for(language: str, path: Path | str) -> str | None:
     return GRAMMARS[language].get(Path(path).suffix)
 
 
+class GrammarUnavailable(Exception):
+    """A tree-sitter grammar could not be loaded (usually: not downloaded, and offline)."""
+
+
 def _parser(grammar: str) -> tree_sitter.Parser:
     parser = _parsers.get(grammar)
     if parser is None:
-        parser = _parsers[grammar] = tree_sitter.Parser(tslp.get_language(grammar))
+        try:
+            language = tslp.get_language(grammar)
+        except Exception as e:  # the pack raises several download/load error types
+            raise GrammarUnavailable(f"grammar '{grammar}' is not available: {e}") from e
+        parser = _parsers[grammar] = tree_sitter.Parser(language)
     return parser
+
+
+def load_grammars(languages: set[str] | frozenset[str]) -> list[str]:
+    """Load (downloading if needed) every grammar the given config languages use.
+
+    Called in the parent before any worker starts, so a missing grammar fails
+    once, early, with a clear message, and workers never race to download.
+    Returns the grammar names loaded.
+    """
+    grammars = sorted({g for lang in languages for g in GRAMMARS[lang].values()})
+    for grammar in grammars:
+        _parser(grammar)
+    return grammars
 
 
 def extract_source(language: str, grammar: str, source: bytes, rel_path: str) -> list[TypeEntry]:

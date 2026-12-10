@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-M1 (generator) in progress. The scaffold (config, model, summary pipeline, CLI stubs) exists; the extractors, cache, and the `build`/`search`/`stats` commands do not yet. `SPEC.md` is the authoritative design and holds the milestones, risks, and open questions. Read it before starting any work.
+M1 (generator) in progress. Done: Java extractor, `codemap build` (cache, process pool, outputs), `codemap setup`. Not yet: TypeScript extractor, `search`, `stats`, `check`. `SPEC.md` is the authoritative design and holds the milestones, risks, and open questions. Read it before starting any work.
 
 Decided: **build** our own (see `docs/prior-art/aider-repomap.md`), in **Python**, with a **process pool** for parallelism. Read SPEC.md's doc-comment adjacency rules and parallelism note before writing extraction code; both came from measured spikes and are easy to get wrong.
 
@@ -17,9 +17,14 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'   # one-time dev setu
 .venv/bin/python -m pytest -q                                # all tests
 .venv/bin/python -m pytest tests/test_summary.py -k strip    # one file / by name
 .venv/bin/codemap --help                                     # CLI (also: python -m codemap)
+CODEMAP_UPDATE_GOLDEN=1 .venv/bin/python -m pytest -q        # regenerate golden files; review the diff
 ```
 
-The CLI looks for `.codemap.toml` in the current directory and its parents. With no config, `build --quiet` exits 0 silently (the SessionStart hook depends on this); every other command exits 2.
+To try `build` on a real repo without leaving files in it, use a scratch dir with a symlink to its source tree and a `.codemap.toml` there.
+
+The CLI looks for `.codemap.toml` in the current directory and its parents. With no config, `build --quiet` exits 0 silently (the SessionStart hook depends on this); every other command exits 2. `build --quiet` never exits nonzero: it is hook mode and prints a one-line hint instead.
+
+Code layout: `extract/` turns one file into `TypeEntry` records (the unit workers run and the cache stores); `build.py` finds files, consults the cache, and runs extraction; `render.py` writes `.codemap/`. The cache is keyed by a fingerprint of the extraction code (`model.py`, `summary.py`, `extract/*.py`): changing any of them re-parses everything. A separate fingerprint of `render.py` rewrites the outputs without re-parsing. A new module that affects either output must be added to the matching fingerprint in `build.py`.
 
 ## What codemap is
 
