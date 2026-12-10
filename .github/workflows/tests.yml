@@ -31,4 +31,8 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: pip install -e '.[dev]'
+      - uses: actions/cache@v6 # the grammar bundle; tests link to it instead of downloading per run
+        with:
+          path: ~/.cache/tree-sitter-language-pack
+          key: grammars-${{ runner.os }}-${{ hashFiles('pyproject.toml') }}
       - run: python -m pytest -q
