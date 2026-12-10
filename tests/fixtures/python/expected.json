@@ -1,0 +1,127 @@
+[
+  {
+    "name": "LineItem",
+    "kind": "class",
+    "path": "shop/cart.py",
+    "line": 11,
+    "module": "shop",
+    "summary": "One product in a cart, with its quantity and unit price.",
+    "signature": null,
+    "members": [
+      {
+        "name": "total",
+        "signature": "total() -> int",
+        "line": 21,
+        "summary": "The line's price: quantity times unit price, in cents."
+      }
+    ]
+  },
+  {
+    "name": "Cart",
+    "kind": "class",
+    "path": "shop/cart.py",
+    "line": 40,
+    "module": "shop",
+    "summary": "A customer's cart; see LineItem and add.",
+    "signature": null,
+    "members": [
+      {
+        "name": "add",
+        "signature": "add(item: LineItem, *, merge: bool = True) -> None",
+        "line": 46,
+        "summary": "Add `item`, merging it into an existing line for the same SKU."
+      },
+      {
+        "name": "get",
+        "signature": "get(sku: str) -> LineItem",
+        "line": 50,
+        "summary": "Look up a line by SKU or position."
+      },
+      {
+        "name": "checkout",
+        "signature": "checkout(payment) -> str",
+        "line": 56,
+        "summary": "Charge the payment method and return the order id \\ (raw docstring)."
+      },
+      {
+        "name": "empty",
+        "signature": "empty() -> Cart",
+        "line": 60,
+        "summary": "An empty cart."
+      },
+      {
+        "name": "undocumented",
+        "signature": "undocumented()",
+        "line": 63,
+        "summary": null
+      }
+    ]
+  },
+  {
+    "name": "Cart.Discount",
+    "kind": "class",
+    "path": "shop/cart.py",
+    "line": 43,
+    "module": "shop",
+    "summary": "A percentage off the whole cart, e.g. 10 for ten percent.",
+    "signature": null,
+    "members": []
+  },
+  {
+    "name": "Status",
+    "kind": "enum",
+    "path": "shop/cart.py",
+    "line": 67,
+    "module": "shop",
+    "summary": "Where a cart is in checkout.",
+    "signature": "Status(enum.Enum)",
+    "members": []
+  },
+  {
+    "name": "PriceSource",
+    "kind": "protocol",
+    "path": "shop/cart.py",
+    "line": 73,
+    "module": "shop",
+    "summary": "Anything that can price a SKU.",
+    "signature": "PriceSource(Protocol)",
+    "members": [
+      {
+        "name": "price",
+        "signature": "price(sku: str) -> int",
+        "line": 76,
+        "summary": null
+      }
+    ]
+  },
+  {
+    "name": "total_of",
+    "kind": "function",
+    "path": "shop/cart.py",
+    "line": 79,
+    "module": "shop",
+    "summary": "Sum the line totals.",
+    "signature": "total_of(items: list[LineItem], /, *extra: int, **options) -> int",
+    "members": []
+  },
+  {
+    "name": "exported",
+    "kind": "function",
+    "path": "shop/internal/api.py",
+    "line": 6,
+    "module": "shop/internal",
+    "summary": "Listed in __all__.",
+    "signature": "exported(x)",
+    "members": []
+  },
+  {
+    "name": "Visible",
+    "kind": "class",
+    "path": "shop/internal/api.py",
+    "line": 14,
+    "module": "shop/internal",
+    "summary": "Listed in __all__.",
+    "signature": null,
+    "members": []
+  }
+]

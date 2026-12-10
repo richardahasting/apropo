@@ -16,6 +16,7 @@ import tree_sitter_language_pack as tslp
 
 from apropo.extract.ecmascript import extract_ecmascript
 from apropo.extract.java import extract_java
+from apropo.extract.python import extract_python
 from apropo.model import TypeEntry
 
 Extractor = Callable[[tree_sitter.Node, str], list[TypeEntry]]
@@ -25,6 +26,7 @@ EXTRACTORS: dict[str, Extractor] = {
     "java": extract_java,
     "typescript": extract_ecmascript,
     "javascript": extract_ecmascript,
+    "python": extract_python,
 }
 
 # config language -> {file suffix: tree-sitter grammar name}
@@ -32,6 +34,7 @@ GRAMMARS: dict[str, dict[str, str]] = {
     "java": {".java": "java"},
     "typescript": {".ts": "typescript", ".mts": "typescript", ".cts": "typescript", ".tsx": "tsx"},
     "javascript": {".js": "javascript", ".jsx": "javascript", ".mjs": "javascript", ".cjs": "javascript"},
+    "python": {".py": "python"},  # not .pyi: stubs describe code that lives elsewhere
 }
 
 # Declaration files describe code that lives elsewhere (usually a dependency).

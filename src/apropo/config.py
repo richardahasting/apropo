@@ -9,7 +9,7 @@ from pathlib import Path, PurePosixPath
 CONFIG_NAME = ".apropo.toml"
 
 # Languages with an extractor. ``typescript`` also covers .tsx; ``javascript`` covers .jsx/.mjs/.cjs.
-SUPPORTED_LANGUAGES = frozenset({"java", "typescript", "javascript"})
+SUPPORTED_LANGUAGES = frozenset({"java", "typescript", "javascript", "python"})
 
 
 class ConfigError(Exception):

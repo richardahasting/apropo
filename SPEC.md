@@ -50,6 +50,13 @@ Decision point after review: build, fork, or wrap.
   - Exported functions, including `const` arrow functions and calls wrapping one (`React.memo(...)`, `forwardRef(...)`), are entries of their own (kind `function`), since components and hooks are the main reusable units.
   - An exported `const` object literal with function members is an entry of kind `object` (API clients such as `cardApi = { get: ... }`), without getter/setter trimming. Data-only constants are not cataloged.
   - Class members follow the Java rules (public and protected; undocumented constructors and accessors trimmed), minus `private`, `#private`, and `_underscored` names. A JSDoc `@private` or `@internal` tag hides any item. Overloads collapse into one entry.
+- **Python public API** (`extract/python.py`; built 2026-12-10):
+  - Public means no leading underscore, so dunders are out too. A module with a literal `__all__` makes exactly those module-level names public.
+  - Classes are types, nested ones as `Outer.Inner`. A class based on an `Enum` type is kind `enum`, on `Protocol` kind `protocol`; base classes go on the signature line (`Status(enum.Enum)`). Each public module-level function is an entry of kind `function`, as in TypeScript.
+  - Members are public methods, without `self`/`cls` in the signature. An undocumented `@property` (or `cached_property`) is a getter and is trimmed; `.setter`/`.deleter` are never listed. Overloads collapse into one entry.
+  - Only direct definitions count: the module's top level and class bodies, not code under module-level `if`/`try` or functions inside functions. `.pyi` stubs are skipped.
+  - Summary: the docstring's first paragraph (after `inspect.cleandoc`), then the shared first-sentence and cap rules. reST roles are flattened (`` :class:`~pkg.Foo` `` -> `Foo`) and ``` ``code`` ``` becomes `` `code` ``.
+  - Checked on desert-forest (37 files, 411 entries, 0.07 s cold): 12 random entries all pointed at their `def` line with the right summary.
 - **Why not JavaParser:** Java-only. tree-sitter gives one code path for every language.
 
 ### Languages, in priority order
@@ -58,14 +65,15 @@ Decision point after review: build, fork, or wrap.
 |---|---|---|
 | 1 | Java | Javadoc |
 | 1 | TypeScript / TSX | TSDoc / JSDoc |
-| 2 | Python | docstrings |
+| 2 | Python (done 2026-12-10) | docstrings |
 | 1 | JavaScript / JSX (ES modules; done 2026-12-10. CommonJS out of scope: Richard's JS is all under 3 years old and uses ES modules) | JSDoc |
 | 3 | Go, shell | as available |
 
 ### Summary extraction rules
 
 - The summary is the doc comment's first sentence: text up to the first period followed by whitespace, or up to the first block tag (`@param`, `@return`, etc.).
-- HTML tags and `{@link X}` / `{@code X}` are stripped to plain text.
+- HTML tags and `{@link X}` / `{@code X}` are stripped to plain text. Only real HTML tag names count as tags, so generics (`List<Card>`) survive, and code (backtick spans, `{@code}`, `{@literal}`) is literal. Inline tags are matched by brace depth (`{@code /cards/{id}}`).
+- A summary is capped at 200 characters, cut at a word and ended with "…".
 - If there is no doc comment, the summary is `(no summary)` and the item is counted toward coverage.
 - Default scope is public and protected types and members (decided 2026-12-10). Protected counts because base-class helpers are exactly what a subclass should reuse. Private and package-private items are excluded, configurable.
 - Undocumented boilerplate is trimmed (decided 2026-12-10): constructors, no-argument getters (`getX()`, `isX()`) and one-argument setters (`setX(v)`) are listed only when they have a doc comment. On toodoo this cut members from 4,910 to 2,019 and raised member coverage from 38% to 84%.
