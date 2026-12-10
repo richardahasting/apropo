@@ -4,15 +4,28 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-Design stage: there is no code yet, so there are no build, lint, or test commands. `SPEC.md` (v0.1) is the authoritative design and holds the milestones, risks, and open questions. Read it before starting any work, and update this file with real commands once the M1 scaffold exists.
+M1 (generator) in progress. The scaffold (config, model, summary pipeline, CLI stubs) exists; the extractors, cache, and the `build`/`search`/`stats` commands do not yet. `SPEC.md` is the authoritative design and holds the milestones, risks, and open questions. Read it before starting any work.
 
-The build-vs-fork decision is made: **build** (see `docs/prior-art/aider-repomap.md`). Next is the M1 generator. Read the doc-comment adjacency rules in SPEC.md before writing any extraction code; they came from a parsing spike and are easy to get wrong.
+Decided: **build** our own (see `docs/prior-art/aider-repomap.md`), in **Python**, with a **process pool** for parallelism. Read SPEC.md's doc-comment adjacency rules and parallelism note before writing extraction code; both came from measured spikes and are easy to get wrong.
+
+`first_sentence()` in `src/codemap/summary.py` is deliberately left for Richard to write (TODO(richard)). Don't implement it unless he asks.
+
+## Commands
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'   # one-time dev setup
+.venv/bin/python -m pytest -q                                # all tests
+.venv/bin/python -m pytest tests/test_summary.py -k strip    # one file / by name
+.venv/bin/codemap --help                                     # CLI (also: python -m codemap)
+```
+
+The CLI looks for `.codemap.toml` in the current directory and its parents. With no config, `build --quiet` exits 0 silently (the SessionStart hook depends on this); every other command exits 2.
 
 ## What codemap is
 
 A CLI that writes a compact, searchable catalog of a codebase's public types and methods, each with a one-line summary taken from its own doc comment. An AI assistant searches the catalog before creating new code, so it reuses what already exists instead of duplicating it. codemap *prevents* duplication. It is not a clone detector, a docs site, or a refactoring tool.
 
-## Planned architecture (from SPEC.md)
+## Architecture (from SPEC.md)
 
 - **Stack:** Python 3.11+, distributed as a CLI installed with `pipx` / `uv tool install`. Parsing goes through tree-sitter via `tree-sitter-language-pack`. Every language shares one code path, which is why JavaParser and other single-language parsers were rejected.
 - **Doc comments:** taken from the comment node immediately before each declaration. The summary is the first sentence (up to the first period followed by whitespace, or the first block tag such as `@param`), with HTML and `{@link}`/`{@code}` stripped. Items with no doc comment get `(no summary)` and still count toward coverage. The default scope is public types and public methods only.

@@ -1,0 +1,77 @@
+import pytest
+
+from codemap.summary import (
+    clean_doc_comment,
+    cut_block_tags,
+    first_sentence,
+    strip_markup,
+    summarize,
+)
+
+
+def test_clean_strips_delimiters_and_gutter():
+    raw = "/**\n * Formats a range.\n *   Indented.\n */"
+    assert clean_doc_comment(raw) == "Formats a range.\nIndented."
+
+
+def test_clean_single_line():
+    assert clean_doc_comment("/** Moves a card. */") == "Moves a card."
+
+
+def test_cut_block_tags_stops_at_first_tag():
+    text = "Formats a date.\nMore detail.\n@param d the date\n@return text"
+    assert cut_block_tags(text) == "Formats a date.\nMore detail."
+
+
+def test_cut_block_tags_when_comment_is_only_tags():
+    assert cut_block_tags("@deprecated use Bar") == ""
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("Uses {@link java.time.Month}.", "Uses java.time.Month."),
+        ("See {@link Foo#bar(int)}.", "See Foo.bar(int)."),
+        ("See {@link #bar()}.", "See bar()."),
+        ("See {@link Foo#bar the bar method}.", "See the bar method."),
+        ("Returns {@code null} if absent.", "Returns null if absent."),
+        ("A <b>bold</b> claim &amp; more.", "A bold claim & more."),
+        ("Compares a &lt; b.", "Compares a < b."),
+    ],
+)
+def test_strip_markup(text, expected):
+    assert strip_markup(text) == expected
+
+
+# --- first_sentence: these define the rule. They fail until it is implemented. ---
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("Formats a range. Second sentence.", "Formats a range."),
+        ("Formats a range", "Formats a range"),
+        ("Formats a range.", "Formats a range."),
+        ("Parses v1.2 strings. More.", "Parses v1.2 strings."),
+        ("Wraps java.util.List safely. More.", "Wraps java.util.List safely."),
+    ],
+)
+def test_first_sentence(text, expected):
+    assert first_sentence(text) == expected
+
+
+# TODO(richard): add a case recording your abbreviation decision, e.g.
+#   ("Parses dates, e.g. 2026-12-10. More.", ???),
+
+
+def test_summarize_full_pipeline():
+    raw = """/**
+     * Formats a start/end pair as a {@link Range}. More detail here.
+     * @param start the start
+     */"""
+    assert summarize(raw) == "Formats a start/end pair as a Range."
+
+
+@pytest.mark.parametrize("raw", [None, "", "/** */", "/**\n * @return nothing\n */"])
+def test_summarize_returns_none_without_description(raw):
+    assert summarize(raw) is None

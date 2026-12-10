@@ -1,0 +1,99 @@
+"""Load and validate ``.codemap.toml``, the file whose presence turns codemap on."""
+
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+CONFIG_NAME = ".codemap.toml"
+
+# Languages with an extractor. A ``typescript`` source also covers .tsx files.
+SUPPORTED_LANGUAGES = frozenset({"java", "typescript"})
+
+
+class ConfigError(Exception):
+    """The config file is missing a required value or has an invalid one."""
+
+
+@dataclass(frozen=True)
+class Source:
+    """One source tree to catalog, relative to the repo root."""
+
+    path: str
+    language: str
+    exclude: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Config:
+    """Validated settings for one repo."""
+
+    root: Path
+    project_name: str
+    sources: tuple[Source, ...]
+    output_dir: str = ".codemap"
+    max_index_lines: int = 300
+    min_type_coverage: float = 0.90
+    languages: frozenset[str] = field(init=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "languages", frozenset(s.language for s in self.sources))
+
+    @property
+    def output_path(self) -> Path:
+        return self.root / self.output_dir
+
+
+def find_config(start: Path) -> Path | None:
+    """Return the nearest ``.codemap.toml`` at or above ``start``, or None."""
+    start = start.resolve()
+    for directory in (start, *start.parents):
+        candidate = directory / CONFIG_NAME
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def load_config(path: Path) -> Config:
+    """Parse and validate a config file. Raises ConfigError on any problem."""
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as e:
+        raise ConfigError(f"{path}: invalid TOML: {e}") from e
+
+    project = data.get("project", {})
+    name = project.get("name")
+    if not isinstance(name, str) or not name.strip():
+        raise ConfigError(f"{path}: [project] name is required")
+
+    raw_sources = data.get("source", [])
+    if not isinstance(raw_sources, list) or not raw_sources:
+        raise ConfigError(f"{path}: at least one [[source]] table is required")
+
+    sources = []
+    for i, raw in enumerate(raw_sources, start=1):
+        src_path = raw.get("path")
+        language = raw.get("language")
+        if not isinstance(src_path, str) or not src_path:
+            raise ConfigError(f"{path}: [[source]] #{i} needs a path")
+        if language not in SUPPORTED_LANGUAGES:
+            supported = ", ".join(sorted(SUPPORTED_LANGUAGES))
+            raise ConfigError(
+                f"{path}: [[source]] #{i} language {language!r} is not supported (use: {supported})"
+            )
+        exclude = raw.get("exclude", [])
+        if not isinstance(exclude, list) or not all(isinstance(g, str) for g in exclude):
+            raise ConfigError(f"{path}: [[source]] #{i} exclude must be a list of glob strings")
+        sources.append(Source(path=src_path, language=language, exclude=tuple(exclude)))
+
+    output = data.get("output", {})
+    check = data.get("check", {})
+    return Config(
+        root=path.parent.resolve(),
+        project_name=name.strip(),
+        sources=tuple(sources),
+        output_dir=output.get("dir", ".codemap"),
+        max_index_lines=int(output.get("max_index_lines", 300)),
+        min_type_coverage=float(check.get("min_type_coverage", 0.90)),
+    )
