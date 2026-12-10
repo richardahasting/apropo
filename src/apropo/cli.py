@@ -331,7 +331,7 @@ def _pre_write_hook(payload_text: str) -> int:
     never stop someone writing a file.
     """
     import json
-    from apropo.hook import first_time, format_findings, log_firing, new_file_findings, repo_relative
+    from apropo.hook import first_time, format_findings, log_check, new_file_findings, repo_relative
 
     try:
         payload = json.loads(payload_text)
@@ -352,12 +352,17 @@ def _pre_write_hook(payload_text: str) -> int:
         if catalog is None:
             return EXIT_OK
         findings = new_file_findings(config, file_path, content, _hook_vector_hits(config, catalog["types"]))
-        if not findings:
-            return EXIT_OK
         rel = repo_relative(config, target)
-        if rel is None or not first_time(config, str(payload.get("session_id", "")), rel):
+        if findings is None or rel is None:
             return EXIT_OK
-        log_firing(config, rel, findings)
+        session = str(payload.get("session_id", ""))
+        if not findings:
+            log_check(config, session, rel, "quiet", [])
+            return EXIT_OK
+        if not first_time(config, session, rel):
+            log_check(config, session, rel, "retried", findings)
+            return EXIT_OK
+        log_check(config, session, rel, "stopped", findings)
         print(json.dumps({"hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",

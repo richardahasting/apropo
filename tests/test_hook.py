@@ -8,7 +8,7 @@ import pytest
 
 from apropo import cli
 from apropo.config import load_config
-from apropo.hook import first_time, new_file_findings, repo_relative, select_matches
+from apropo.hook import first_time, new_file_findings, repo_relative, select_matches, trial_log_path
 from apropo.search import Hit
 
 CONFIG = """[project]
@@ -66,16 +66,16 @@ def test_a_new_file_that_resembles_existing_code_is_found(repo):
 
 
 def test_an_existing_file_is_an_overwrite_not_a_new_file(repo):
-    assert findings(repo, rel="src/p/Archiver.java") == []
+    assert findings(repo, rel="src/p/Archiver.java") is None
 
 
 @pytest.mark.parametrize("rel", ["src/gen/X.java", "docs/X.java", "src/p/notes.txt", "../X.java"])
 def test_only_cataloged_paths_inside_the_repo_count(repo, rel):
-    assert findings(repo, rel=rel) == []
+    assert findings(repo, rel=rel) is None
 
 
 def test_no_vector_index_means_silence_not_keyword_guesses(repo):
-    assert findings(repo, vector_hits=lambda terms: None) == []
+    assert findings(repo, vector_hits=lambda terms: None) is None
 
 
 def test_the_file_being_written_never_matches_itself(repo):
@@ -150,11 +150,26 @@ def test_policy_without_a_floor_stays_quiet():
     assert select_matches(None, [hit(), hit(score=0.89)], None) == []
 
 
-def test_firings_are_logged_for_review(repo, monkeypatch, capsys):
-    run_hook(monkeypatch, capsys, payload(repo))
-    [entry] = json.loads((repo / ".apropo" / "cache" / "write-check-log.json").read_text())
-    assert entry["path"] == "src/p/CardHider.java"
-    assert entry["new"][0]["name"] == "CardHider" and entry["new"][0]["matches"][0]["score"] == 0.9
+def trial_log():
+    return [json.loads(line) for line in trial_log_path().read_text().splitlines()]
+
+
+def test_every_check_is_logged_per_user_with_its_outcome(repo, monkeypatch, capsys):
+    run_hook(monkeypatch, capsys, payload(repo))                       # stopped
+    run_hook(monkeypatch, capsys, payload(repo))                       # written again: let through
+    monkeypatch.setattr(cli, "_hook_vector_hits", lambda config, types: lambda t: ([], 0.7))
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(payload(repo, rel="src/p/Other.java"))))
+    cli.main(["hook", "pre-write"])                                     # nothing like it: quiet
+    log = trial_log()
+    assert [e["outcome"] for e in log] == ["stopped", "retried", "quiet"]
+    assert log[0]["path"] == "src/p/CardHider.java" and log[0]["repo"] == str(repo)
+    assert log[0]["new"][0]["name"] == "CardHider" and log[0]["new"][0]["matches"][0]["score"] == 0.9
+    assert not trial_log_path().is_relative_to(repo)  # outlives worktrees
+
+
+def test_files_the_check_ignores_are_not_logged(repo, monkeypatch, capsys):
+    run_hook(monkeypatch, capsys, payload(repo, rel="docs/notes.java"))
+    assert not trial_log_path().exists()
 
 
 # --- The CLI entry the plugin calls ---
