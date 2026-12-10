@@ -1,0 +1,42 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Status
+
+Design stage: there is no code yet, so there are no build, lint, or test commands. `SPEC.md` (v0.1) is the authoritative design and holds the milestones, risks, and open questions. Read it before starting any work, and update this file with real commands once the M1 scaffold exists.
+
+The first task in the spec comes before any code: review prior art (Aider's tree-sitter "repo map" first, then universal-ctags and Javadoc/TypeDoc) and decide whether to **build, fork, or wrap**. Don't start the generator until that decision is recorded.
+
+## What codemap is
+
+A CLI that writes a compact, searchable catalog of a codebase's public types and methods, each with a one-line summary taken from its own doc comment. An AI assistant searches the catalog before creating new code, so it reuses what already exists instead of duplicating it. codemap *prevents* duplication. It is not a clone detector, a docs site, or a refactoring tool.
+
+## Planned architecture (from SPEC.md)
+
+- **Stack:** Python 3.11+, distributed as a CLI installed with `pipx` / `uv tool install`. Parsing goes through tree-sitter via `tree-sitter-language-pack`. Every language shares one code path, which is why JavaParser and other single-language parsers were rejected.
+- **Doc comments:** taken from the comment node immediately before each declaration. The summary is the first sentence (up to the first period followed by whitespace, or the first block tag such as `@param`), with HTML and `{@link}`/`{@code}` stripped. Items with no doc comment get `(no summary)` and still count toward coverage. The default scope is public types and public methods only.
+- **Language phases:** 1 = Java and TypeScript/TSX, 2 = Python, 3 = JavaScript, Go, and shell.
+- **Activation:** codemap runs only in repos that have a `.codemap.toml` at the root. With no config file, every command and hook does nothing.
+- **Output** (`.codemap/`, gitignored so stacked branches never conflict over it):
+  - `INDEX.md`: one line per module, hard-capped at `max_index_lines` (default 300) to save context.
+  - `<module>.md`: per-type entries with their methods. The model opens these only when it needs the detail.
+  - `codemap.json`: the same data in machine-readable form, used by `search`.
+  - `cache/`: per-file content hashes, so incremental builds only re-parse changed files.
+- **CLI:** `build [--quiet]` (incremental), `search <terms>` (keyword ranking for now; embeddings are an open question), `check [--base <ref>]` (CI coverage gate), `stats`.
+- **Performance targets** (these are hard requirements, because `build` runs at every session start): a cold build of toodoo in under 15 s, and a warm no-change build in under 1 s.
+- **Claude Code plugin** (M2+): a SessionStart hook that runs `codemap build --quiet`, a reuse-rule snippet for the user-level CLAUDE.md, a `reuse-scout` Haiku subagent limited to `codemap search`, a `/codemap-backfill` skill, and later an optional PreToolUse hook on Write.
+
+## Testing approach (planned)
+
+- One fixture repo per language, with golden-file tests of the generated output.
+- The real-world acceptance target is toodoo, checked out at `/home/richard/projects/toodoo`. Each milestone in SPEC.md has acceptance criteria measured against it.
+
+## Workflow (until a working prototype exists)
+
+Richard and Claude are the only developers, and work is linear. Commit and push straight to `main`: no feature branches, PRs, or per-change GitHub issues. This overrides the global "never push to the default branch" and "issue before code" defaults for this repo only. Revisit once the prototype works. The other git safety rails still apply: never `git add .`, `--amend`, or `--no-verify`.
+
+## Project facts
+
+- License: GPL-3.0. The repo is private for now and will go public later.
+- The name `codemap` is a working name. Check it against PyPI and npm before publishing.
