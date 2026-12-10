@@ -120,3 +120,20 @@ public class Thing implements Runnable {
 '''
     [thing] = extract_source("java", "java", src, "app/Thing.java")
     assert [m.name for m in thing.members] == ["equals", "old"]
+
+
+def test_javadoc_is_found_past_ordinary_comments():
+    """javac attaches the nearest Javadoc across // and /* */ comments (// NOSONAR and friends)."""
+    [t] = extract("""package p;
+/** A thing. */
+// NOSONAR
+public class T {
+    /** Does it. */
+    /* CHECKSTYLE:OFF */
+    public void go() {}
+    // only a comment
+    public void bare() {}
+}
+""")
+    assert t.summary == "A thing."
+    assert [(m.name, m.summary) for m in t.members] == [("go", "Does it."), ("bare", None)]

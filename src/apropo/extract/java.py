@@ -164,15 +164,20 @@ def _visibility(node: Node) -> str | None:
 
 
 def _doc_comment(node: Node) -> str | None:
+    """The Javadoc before ``node``, looking past ordinary comments.
+
+    javac attaches the nearest preceding ``/** */`` across ``//`` and ``/* */``
+    comments, and tool directives sit there (``// NOSONAR``, ``// CHECKSTYLE:OFF``).
+    """
     prev = node.prev_sibling
-    if prev is None or prev.type != "block_comment":
-        return None
-    # Raw text, not _text(): the summary pipeline needs the line breaks to find
-    # block-tag lines such as "@param".
-    text = prev.text.decode("utf-8", errors="replace")
-    if not text.startswith("/**") or text == "/**/":
-        return None
-    return text
+    while prev is not None and prev.type in ("block_comment", "line_comment"):
+        # Raw text, not _text(): the summary pipeline needs the line breaks to find
+        # block-tag lines such as "@param".
+        text = prev.text.decode("utf-8", errors="replace")
+        if text.startswith("/**") and text != "/**/":
+            return text
+        prev = prev.prev_sibling
+    return None
 
 
 def _signature(node: Node) -> str:

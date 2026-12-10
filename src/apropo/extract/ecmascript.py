@@ -34,7 +34,8 @@ What counts as public API:
 
 Doc comments: the ``/** ... */`` comment immediately before the declaration,
 or before its ``export_statement`` when the declaration is wrapped in one
-(the comment precedes the export, not the declaration inside it).
+(the comment precedes the export, not the declaration inside it). Ordinary
+comments in between, such as lint directives, are looked past, as TypeScript does.
 """
 
 from __future__ import annotations
@@ -383,13 +384,19 @@ def _keyword(node: Node, *words: str) -> str | None:
 
 
 def _doc_comment(node: Node) -> str | None:
+    """The ``/** */`` comment before ``node``, looking past ordinary comments.
+
+    TypeScript attaches a JSDoc across intervening ``//`` and ``/* */``
+    comments, and lint directives sit exactly there
+    (``// eslint-disable-next-line ...``, ``// @ts-expect-error``).
+    """
     prev = node.prev_sibling
-    if prev is None or prev.type != "comment":
-        return None
-    text = prev.text.decode("utf-8", errors="replace")  # raw: keep line breaks
-    if not text.startswith("/**") or text == "/**/":
-        return None
-    return text
+    while prev is not None and prev.type == "comment":
+        text = prev.text.decode("utf-8", errors="replace")  # raw: keep line breaks
+        if text.startswith("/**") and text != "/**/":
+            return text
+        prev = prev.prev_sibling
+    return None
 
 
 def _name(node: Node) -> str:

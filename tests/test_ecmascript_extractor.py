@@ -164,3 +164,21 @@ def test_wrapper_call_description_becomes_the_summary():
     entry = handlers[0]
     summary = entry.summary if entry.name == "handler" else next(m for m in entry.members if m.name == "handler").summary
     assert summary == "Checks the session, then serves the page."
+
+
+def test_doc_comment_is_found_past_lint_directives():
+    """TypeScript attaches a JSDoc across ordinary comments; lint directives sit right there."""
+    code = b'''/** Reads the card-work rollup. */
+// eslint-disable-next-line react-refresh/only-export-components -- hook beside its provider
+export function useCardWork() {}
+
+/** Doc for a. */
+/* a plain block comment */
+// @ts-expect-error
+export const a = () => 1;
+
+// a line comment and no doc comment
+export function bare() {}
+'''
+    got = {e.name: e.summary for e in extract_source("typescript", "typescript", code, "x.ts")}
+    assert got == {"useCardWork": "Reads the card-work rollup.", "a": "Doc for a.", "bare": None}
