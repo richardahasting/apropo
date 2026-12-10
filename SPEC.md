@@ -1,0 +1,161 @@
+# codemap: a reuse map for AI-assisted codebases
+
+*Working name. Spec v0.1, December 10, 2026.*
+
+## Problem
+
+AI coding sessions start without memory of the code they wrote earlier. Asked to build a feature, the model builds what the feature needs, whether or not something close already exists. Over time the codebase picks up duplicates: classes and methods that do nearly the same job in different places.
+
+Example: a sweep of toodoo (about 246,000 lines, written by Claude over a year) found 69 duplication issues in under an hour. Fixing them removed a net 1,236 lines of production code. That's ordinary drift, not a disaster, but it was avoidable.
+
+The cure is cheap once you have it: before writing something new, look for something that already does the job. The model skips that step because searching a large codebase is slow and costs context. codemap makes the search cheap.
+
+## Goals
+
+1. Generate a compact, always-current catalog of a codebase's public building blocks: types and their public methods, each with a one-line summary taken from the code's own doc comments.
+2. Make that catalog cheap for a model to search: a small index and per-module files, plus a search command.
+3. Work across projects and languages from day one. It is not a toodoo feature.
+4. Plug into Claude Code at the user level, so every project with a config file gets it with no per-project setup beyond the config.
+5. Keep generated output out of git, so stacked branches never conflict over it.
+
+## Non-goals
+
+- Not a documentation website. Javadoc and TypeDoc already do that.
+- Not a duplicate *detector*. Clone detectors (PMD CPD, jscpd) and the periodic sweep cover that. codemap is for *prevention*.
+- No automatic refactoring.
+
+## Prior art to review first
+
+- **Aider "repo map":** tree-sitter-based map of symbols, ranked for relevance and sent to the model. Closest existing idea. Read its approach before building.
+- **universal-ctags:** fast, many languages, but no doc summaries.
+- **Javadoc / TypeDoc (+ typedoc-plugin-markdown):** right source data, output far too large.
+
+Decision point after review: build, fork, or wrap.
+
+## Architecture
+
+### Implementation
+
+- **Language:** Python 3.11+, distributed as a CLI installable with `pipx` or `uv tool install`.
+- **Parsing:** tree-sitter via `tree-sitter-language-pack` (prebuilt grammars). Doc comments are taken from the comment node immediately preceding each declaration.
+- **Why not JavaParser:** Java-only. tree-sitter gives one code path for every language.
+
+### Languages, in priority order
+
+| Phase | Language | Doc comment source |
+|---|---|---|
+| 1 | Java | Javadoc |
+| 1 | TypeScript / TSX | TSDoc / JSDoc |
+| 2 | Python | docstrings |
+| 3 | JavaScript, Go, shell | as available |
+
+### Summary extraction rules
+
+- The summary is the doc comment's first sentence: text up to the first period followed by whitespace, or up to the first block tag (`@param`, `@return`, etc.).
+- HTML tags and `{@link X}` / `{@code X}` are stripped to plain text.
+- If there is no doc comment, the summary is `(no summary)` and the item is counted toward coverage.
+- Default scope is public types and public methods. Private and package-private items are excluded, configurable.
+
+### Configuration: `.codemap.toml` at the repo root
+
+```toml
+[project]
+name = "toodoo"
+
+[[source]]
+path = "backend/src/main/java"
+language = "java"
+
+[[source]]
+path = "web/src"
+language = "typescript"
+exclude = ["**/*.test.ts", "**/__generated__/**"]
+
+[output]
+dir = ".codemap"          # gitignored
+max_index_lines = 300
+
+[check]
+min_type_coverage = 0.90  # share of public types with a summary
+```
+
+The presence of this file is what turns codemap on for a project.
+
+### Output, written to `.codemap/` (gitignored)
+
+**`INDEX.md`** is one line per module or package: name, one-line description (from `package-info.java`, a module README, or blank), type count, coverage. It must stay under `max_index_lines`.
+
+```
+# toodoo code map (generated 2026-12-10 07:52, 612 types, 94% summarized)
+- com.toodoo.board — Board and column domain model (38 types) → board.md
+- com.toodoo.util.dates — Date parsing and formatting helpers (6 types) → util-dates.md
+```
+
+**`<module>.md`** is one entry per public type, with its public methods indented below:
+
+```
+### DateRangeFormatter — util/dates/DateRangeFormatter.java:14
+Formats a start/end pair as a human-readable range.
+- format(LocalDate start, LocalDate end): String — Formats both dates, collapsing shared month/year.
+- formatRelative(LocalDate d, Clock c): String — "today", "yesterday", or a short date.
+```
+
+**`codemap.json`** holds the same data, machine-readable, for tools and the search command.
+
+**`cache/`** holds per-file content hashes, so rebuilds only re-parse changed files.
+
+### CLI
+
+| Command | Purpose |
+|---|---|
+| `codemap build [--quiet]` | Generate or refresh `.codemap/`. Incremental by default. |
+| `codemap search <terms...>` | Rank types and methods by name and summary match. Prints top N with path and summary. |
+| `codemap check` | Exit nonzero if coverage is below threshold, or if public types added since `--base <ref>` lack summaries. For CI. |
+| `codemap stats` | Counts, coverage, and the largest modules missing summaries. |
+
+### Performance targets
+
+- Cold build of toodoo (about 98,000 production lines, Java + TypeScript): under 15 seconds.
+- Warm incremental build with no changes: under 1 second. This matters because it runs at every session start.
+
+## Claude Code integration: a plugin, installed once at user level
+
+1. **SessionStart hook.** If `.codemap.toml` exists, run `codemap build --quiet` and print one line: `codemap: 612 types indexed (94% summarized). Check .codemap/INDEX.md before creating new classes or methods.` If there's no config, it does nothing.
+2. **Reuse rule.** This snippet goes in the user-level CLAUDE.md:
+   > Before creating a new class, interface, module, or public method, search the code map (`codemap search` or `.codemap/`) for existing code that does the same or nearly the same job. If something fits most of the need, extend or reuse it. If you create something new anyway, state in the plan which candidates you considered and why they didn't fit. Things that only look alike can stay separate; don't force a shared abstraction.
+3. **`reuse-scout` subagent** (`model: haiku`; tools: Read, Grep, Glob, and Bash limited to `codemap search`). Input: a description of what's about to be built. Output: up to five candidates, each with path, summary, and one line on fit. The main model makes the final call.
+4. **`/codemap-backfill` skill.** Writes missing class-level doc comments, in batches by module, for human review. This is the one-time catch-up for existing codebases.
+5. **Phase 3, optional: PreToolUse hook on Write** for new source files. It runs `codemap search` on the new file's type name and feeds the candidates back before the write proceeds. It will be noisy until tuned.
+
+## Milestones
+
+**M1: Generator (Java + TypeScript)**
+- tree-sitter extraction, summary rules, config, `build`, `search`, `stats`
+- Incremental cache
+- Tests: fixture repos per language; golden-file output tests
+- Run against toodoo. Acceptance: meets performance targets; INDEX.md under 300 lines; spot-check of 20 random entries shows correct summaries.
+
+**M2: Claude Code plugin**
+- SessionStart hook, CLAUDE.md snippet, `reuse-scout` agent
+- Acceptance: in a fresh toodoo session, asking for a feature that overlaps existing code produces a plan naming the existing code.
+
+**M3: Coverage and CI**
+- `codemap check` with `--base`
+- `/codemap-backfill` skill; run on toodoo until coverage is 90% or higher
+- Example CI step for GitHub Actions
+
+**M4: Breadth**
+- Python support; PreToolUse hook; README and install docs good enough for someone else to use
+
+## Risks
+
+- **Stale or wrong summaries.** The map is only as honest as the doc comments. Mitigated by `check` in CI and a review of backfill output.
+- **Wrong abstractions.** An aggressive reuse rule pushes the model to merge things that should stay apart. The rule text explicitly allows "different on purpose."
+- **Noise.** A big index costs context. That's why the index is capped and detail lives in per-module files the model opens on demand.
+- **Haiku misses.** The scout will miss subtle semantic matches. The periodic sweep, run on a stronger model, is the backstop.
+
+## Open questions
+
+1. Final name (check `codemap` against PyPI and npm).
+2. ~~Public or private repo, and license.~~ Decided: GPL-3.0; private for now, public once M2 works.
+3. Should `search` use embeddings later, or is keyword ranking enough? Start with keywords and measure.
