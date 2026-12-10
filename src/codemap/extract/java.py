@@ -13,8 +13,10 @@ Rules (see SPEC.md, "Summary extraction rules" and the doc-comment notes):
   ``modifiers`` node, so they never come between the two. A ``//`` or ``/* */``
   comment in that position means "no doc comment".
 * Undocumented boilerplate is trimmed: getters (``getX()``/``isX()``),
-  setters (``setX(v)``) and constructors are kept only if they have a doc
-  comment. A documented one was worth explaining, so it stays.
+  setters (``setX(v)``), constructors, and ``@Override`` methods are kept
+  only if they have a doc comment. A documented one was worth explaining, so
+  it stays. An override's contract is documented where it is declared, which
+  the map already has, and javadoc inherits it.
 * A record's components go on the type's ``signature`` line, not into
   members. Generic types show their type parameters there too.
 * Bodies of methods are never entered: local and anonymous classes are not API.
@@ -101,11 +103,13 @@ def _collect_type(node: Node, rel_path: str, package: str, prefix: str, out: lis
 
 
 def _is_boilerplate(member: Node) -> bool:
-    """Constructors, no-arg getters, and one-arg setters: noise unless documented."""
+    """Constructors, overrides, no-arg getters, and one-arg setters: noise unless documented."""
     if member.type == "constructor_declaration":
         return True
     if member.type != "method_declaration":
         return False
+    if _is_override(member):
+        return True
     name = _text(member.child_by_field_name("name"))
     params = member.child_by_field_name("parameters")
     arity = len([p for p in params.named_children if p.type != "receiver_parameter"]) if params else 0
@@ -137,6 +141,15 @@ def _is_included(member: Node, implicitly_public: bool) -> bool:
     if implicitly_public:
         return visibility != "private"
     return visibility in INCLUDED_VISIBILITY
+
+
+def _is_override(node: Node) -> bool:
+    """Annotated ``@Override`` (or ``@java.lang.Override``)."""
+    for child in node.named_children:
+        if child.type == "modifiers":
+            return any(a.type == "marker_annotation" and _text(a) in ("@Override", "@java.lang.Override")
+                       for a in child.named_children)
+    return False
 
 
 def _visibility(node: Node) -> str | None:

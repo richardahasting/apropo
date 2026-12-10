@@ -126,7 +126,7 @@ Formats a start/end pair as a human-readable range.
 | `codemap build [--quiet]` | Generate or refresh `.codemap/`. Incremental by default. |
 | `codemap search <terms...> [-n N] [--keyword]` | Find types and methods that match a description. Ranks by vectors when an embedder is configured, otherwise by keywords. Prints the top N (default 10) with path and summary, and marks weak matches. Refreshes the map first, so it sees code written earlier in the session. |
 | `codemap embed [--quiet]` | Bring the vector index up to date. The hook runs it in the background. |
-| `codemap check` | Exit nonzero if coverage is below threshold, or if public types added since `--base <ref>` lack summaries. For CI. |
+| `codemap check` | Exit nonzero if coverage is below threshold, or if public types or methods added since `--base <ref>` lack summaries. For CI. See "The check" below. |
 | `codemap stats` | Counts, coverage (by language and kind), and the modules with the most types missing summaries. Refreshes the map first. |
 | `codemap setup` | Prefetch the tree-sitter grammars the config needs, and check the embedder (downloading the local model if that is the choice). Run once after install; the plugin runs it too. |
 
@@ -179,6 +179,15 @@ Keyword ranking, implemented 2026-12-10 (`search.py`; the weights are constants 
 4. **`/codemap-backfill` skill.** Writes missing class-level doc comments, in batches by module, for human review. This is the one-time catch-up for existing codebases.
 5. **Phase 3, optional: PreToolUse hook on Write** for new source files. It runs `codemap search` on the new file's type name and feeds the candidates back before the write proceeds. It will be noisy until tuned.
 
+### The check (built 2026-12-10)
+
+- **Coverage:** type coverage must reach `[check] min_type_coverage` (default 0.90). The verdict uses the percentage as shown, so 89.99% doesn't "fail a 90% minimum". For an existing codebase, set the minimum to today's level and raise it as the backfill goes; a gate that fails every pull request from day one gets switched off.
+- **New code** (`--base <ref>`): every public type *and method* added since the merge base with `<ref>` needs a summary. The spec first said types only, but methods are most of what search finds, and new code is cheap to document. Trimmed boilerplate (getters, setters, constructors, and now undocumented `@Override` methods) is not in the map, so it is never flagged.
+- **"Added" is by identity, not by changed lines.** Each changed file's catalog at the merge base is compared with its catalog now, keyed by module, type and member. Editing an undocumented method doesn't make it new. Moving doesn't either: a type, or a method with the same name and signature, that existed anywhere in the base versions of the changed or deleted files is not new, so splitting a file passes. Untracked files count, so it works before a commit. Paths are relative to the config root (`git diff --relative`), so a `.codemap.toml` below the top of a monorepo works.
+- **Fails closed:** a file that can't be parsed fails the check. A gate that skipped it would pass code it never read. An unknown base ref is a usage error (exit 2) that says to fetch full history in CI.
+- **GitHub Actions:** under `GITHUB_ACTIONS=true` each finding is also printed as an `::error file=…,line=…` annotation, so it shows on the pull request's diff.
+- **Measured on toodoo:** 1.3 s for `check --base HEAD~40`. Trimming undocumented overrides cut that run's findings from 137 to 114. The `HEAD~5` run flagged 61 MCP tools that one commit moved from an unexported object into exported ones: new public API by the rule, and undocumented by doc comment, though each carries its description as a string argument (`tool("Return the Toodoo user…", …)`). See open question on wrapper-call descriptions.
+
 ## Milestones
 
 **M1: Generator (Java + TypeScript)**
@@ -194,7 +203,7 @@ Keyword ranking, implemented 2026-12-10 (`search.py`; the weights are constants 
 - **Open:** a test that shows codemap's value needs harder conditions: a weaker model (Sonnet or Haiku doing the work), code whose names aren't guessable, or a larger codebase.
 
 **M3: Coverage and CI**
-- `codemap check` with `--base`
+- `codemap check` with `--base` *(built 2026-12-10)*
 - `/codemap-backfill` skill; run on toodoo until coverage is 90% or higher
 - Example CI step for GitHub Actions
 
@@ -222,3 +231,4 @@ Keyword ranking, implemented 2026-12-10 (`search.py`; the weights are constants 
    | hybrid, reciprocal rank fusion | 20/24 | 0.72 |
 
    With outsider wording ("task" for card, "iteration" for sprint), all three drop: 16, 21 and 18 of 24. Vectors win on paraphrase, which is exactly the duplication case: the would-be duplicate is described in different words from the existing code. Plain RRF *loses* to vectors alone, because on paraphrased queries keyword search's top 5 is mostly noise and RRF gives it an equal vote. Costs: 37 s to embed all 3,709 entries cold over the LAN (incremental after that, cached per entry by text hash), 62 ms to embed a query. **Decided 2026-12-10:** adopt, with Ollama for us and a local model for everyone else, the user's choice. See "Vector search" under Architecture.
+4. **Wrapper-call descriptions (TS/JS).** Should a string argument of the call that wraps a function (`tool("Return the user this key authenticates as…", schema, fn)`) serve as the summary when there is no doc comment? It would document toodoo's 60-plus MCP tools at once and give search good text, but which argument is a description and which is a name (`tool("whoami", …)`) needs a rule.

@@ -43,8 +43,10 @@ def _build_parser() -> argparse.ArgumentParser:
     embed = sub.add_parser("embed", help="bring the vector index up to date (the hook runs this in the background)")
     embed.add_argument("--quiet", action="store_true", help="print nothing unless it fails")
 
-    check = sub.add_parser("check", help="exit nonzero if coverage is below threshold")
-    check.add_argument("--base", help="git ref: also fail on new public types without summaries")
+    check = sub.add_parser("check", help="CI gate: fail if coverage is below the minimum, or new code lacks summaries")
+    check.add_argument("--base", metavar="REF",
+                       help="also fail on public types and methods added since the merge base with REF "
+                            "(e.g. origin/main) that have no summary")
 
     sub.add_parser("stats", help="counts, coverage, and modules missing summaries")
     sub.add_parser("setup", help="prefetch the tree-sitter grammars the config needs")
@@ -82,6 +84,8 @@ def main(argv: list[str] | None = None) -> int:
             return _embed(config, quiet=quiet)
         if args.command == "stats":
             return _stats(config)
+        if args.command == "check":
+            return _check(config, args.base)
     except (ConfigError, GrammarUnavailable) as e:
         hint = " (run `codemap setup` while online)" if isinstance(e, GrammarUnavailable) else ""
         if quiet:
@@ -288,6 +292,29 @@ def _search(config: Config, terms: list[str], limit: int, *, keyword_only: bool 
         return EXIT_FAILED
     print(text)
     return EXIT_OK
+
+
+def _check(config: Config, base_ref: str | None) -> int:
+    from codemap.check import GitError, format_result, run_check
+
+    result = build(config)
+    if result.errors:
+        # A gate that silently skipped unparseable files would pass code it never read.
+        print(f"codemap check: FAILED: {len(result.errors)} files could not be parsed", file=sys.stderr)
+        for path, message in result.errors[:10]:
+            print(f"  {path}: {message}", file=sys.stderr)
+        return EXIT_FAILED
+    catalog = load_catalog(config.output_path)
+    if catalog is None:
+        print("codemap check: FAILED: no usable map after building", file=sys.stderr)
+        return EXIT_FAILED
+    try:
+        outcome = run_check(config, catalog, base_ref)
+    except GitError as e:
+        print(f"codemap check: {e}", file=sys.stderr)
+        return EXIT_USAGE
+    print(format_result(outcome, github=os.environ.get("GITHUB_ACTIONS") == "true"))
+    return EXIT_OK if outcome.ok else EXIT_FAILED
 
 
 def _stats(config: Config) -> int:

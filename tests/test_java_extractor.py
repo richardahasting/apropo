@@ -103,3 +103,20 @@ def test_types_in_method_bodies_are_ignored():
     )
     assert entry.name == "A"
     assert [m.name for m in entry.members] == ["f"]
+
+
+def test_undocumented_overrides_are_trimmed_documented_ones_kept():
+    from codemap.extract import extract_source
+
+    src = b'''package app;
+/** A thing. */
+public class Thing implements Runnable {
+    @Override public String toString() { return ""; }
+    @java.lang.Override public void run() {}
+    /** Compares by id only, not by name. */
+    @Override public boolean equals(Object o) { return false; }
+    @Deprecated public void old() {}
+}
+'''
+    [thing] = extract_source("java", "java", src, "app/Thing.java")
+    assert [m.name for m in thing.members] == ["equals", "old"]

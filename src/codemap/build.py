@@ -111,6 +111,33 @@ def discover(config: Config) -> list[tuple[Path, str, str]]:
     return [found[k] for k in sorted(found)]
 
 
+def language_of(config: Config, rel: str) -> str | None:
+    """The language ``discover`` would catalog repo-relative ``rel`` as, or None.
+
+    The same rules as ``discover``, for a path that may not exist on disk (a
+    file deleted since a base commit, when ``check --base`` reads it from git).
+    """
+    output = _posix_rel(str(config.output_path), str(config.root))
+    for source in config.sources:
+        prefix = source.path.strip("/").replace("\\", "/")
+        if prefix in ("", "."):
+            within = rel
+        elif rel.startswith(prefix + "/"):
+            within = rel[len(prefix) + 1:]
+        else:
+            continue
+        if any(d in _ALWAYS_SKIP_DIRS or d.startswith(".") for d in within.split("/")[:-1]):
+            return None  # discover never descends into these below a source root
+        if rel.startswith(output + "/"):
+            return None
+        if grammar_for(source.language, rel) is None:
+            continue
+        if any(glob_to_regex(g).match(within) for g in source.exclude):
+            continue
+        return source.language  # first source wins, as in discover
+    return None
+
+
 def _posix_rel(path: str, start: str) -> str:
     """``path`` relative to ``start`` with forward slashes; "" when they are equal."""
     rel = os.path.relpath(path, start)

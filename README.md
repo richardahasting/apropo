@@ -65,7 +65,30 @@ Without an embedder, search uses keyword ranking. See SPEC.md, "Vector search", 
 |---|---|
 | `codemap build [--quiet]` | Refresh `.codemap/` (incremental). `--quiet` is the hook mode. |
 | `codemap search <words> [-n N] [--keyword]` | Find existing types and methods by what they do. |
+| `codemap check [--base REF]` | CI gate: fail if type coverage is below `[check] min_type_coverage`, or if public types or methods added since the merge base with REF have no summary. |
 | `codemap stats` | Coverage by language, kind and module; vector index status. |
 | `codemap embed` | Bring the vector index up to date (the hook does this in the background). |
 | `codemap setup` | Download grammars and check the embedder. |
 | `codemap mcp` | The plugin's MCP server (stdio). |
+
+## CI
+
+```yaml
+# .github/workflows/codemap.yml
+name: codemap
+on: pull_request
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0            # check --base needs the history back to the merge base
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install 'codemap @ git+https://github.com/richardahasting/codemap'
+      - run: codemap setup && codemap check --base origin/${{ github.base_ref }}
+```
+
+Findings show as annotations on the pull request's diff. For an existing codebase, start `[check] min_type_coverage` at today's level (`codemap stats` shows it) and raise it as coverage grows.
