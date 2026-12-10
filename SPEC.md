@@ -59,7 +59,7 @@ Decision point after review: build, fork, or wrap.
 | 1 | Java | Javadoc |
 | 1 | TypeScript / TSX | TSDoc / JSDoc |
 | 2 | Python | docstrings |
-| 1 | JavaScript / JSX (ES modules; done 2026-12-10, CommonJS not yet) | JSDoc |
+| 1 | JavaScript / JSX (ES modules; done 2026-12-10. CommonJS out of scope: Richard's JS is all under 3 years old and uses ES modules) | JSDoc |
 | 3 | Go, shell | as available |
 
 ### Summary extraction rules
@@ -124,10 +124,21 @@ Formats a start/end pair as a human-readable range.
 | Command | Purpose |
 |---|---|
 | `codemap build [--quiet]` | Generate or refresh `.codemap/`. Incremental by default. |
-| `codemap search <terms...>` | Rank types and methods by name and summary match. Prints top N with path and summary. |
+| `codemap search <terms...> [-n N]` | Rank types and methods by name and summary match. Prints top N (default 10) with path and summary. Refreshes the map first, so it sees code written earlier in the session. |
 | `codemap check` | Exit nonzero if coverage is below threshold, or if public types added since `--base <ref>` lack summaries. For CI. |
-| `codemap stats` | Counts, coverage, and the largest modules missing summaries. |
+| `codemap stats` | Counts, coverage (by language and kind), and the modules with the most types missing summaries. Refreshes the map first. |
 | `codemap setup` | Prefetch the tree-sitter grammars the config needs. Run once after install; the plugin runs it too. |
+
+### Search ranking
+
+Keyword ranking, implemented 2026-12-10 (`search.py`; the weights are constants at the top):
+
+- Every type and every member is a candidate. Identifiers are split into words (`parseISODate` → parse, iso, date), so plain-word queries find camelCase and snake_case names. Stopwords are dropped from the query.
+- A query word matches a candidate word exactly (1.0), by a shared stem (0.8: check/checking, format/formatter), or as a prefix of 4+ letters (0.35: config/configuration). Stems, not bare prefixes, carry the middle tier, so "check" does not pull in "checklist".
+- Fields are weighted: name 3, summary 1, context 0.5 (the owning type for a member, the module for a type).
+- Each word's score is multiplied by its IDF, so a rare word counts more than a common one. This is the general form of Aider's "defined in many files ×0.1".
+- Partial matches are damped by (words matched / query words)²; a name equal to the whole query run together scores ×2; members score ×0.85 against types; at most 3 members of any one type are listed.
+- Measured on toodoo (1,342 types, 2,367 members): 0.07 s to rank, 0.11 to 0.14 s for the whole command including the refresh.
 
 ### Performance targets
 

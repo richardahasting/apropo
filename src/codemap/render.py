@@ -218,6 +218,17 @@ def write_outputs(config: Config, types: list[dict]) -> None:
     )
 
 
+def load_catalog(out: Path) -> dict | None:
+    """Read ``codemap.json``, or None if it is missing, unreadable, or another format."""
+    try:
+        catalog = json.loads((out / JSON_NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(catalog, dict) or catalog.get("format") != JSON_FORMAT:
+        return None
+    return catalog if isinstance(catalog.get("types"), list) else None
+
+
 def _previous_module_files(json_path: Path) -> set[str]:
     try:
         names = json.loads(json_path.read_text(encoding="utf-8"))["module_files"].values()

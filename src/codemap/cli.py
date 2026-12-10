@@ -11,6 +11,9 @@ from codemap import __version__
 from codemap.build import build
 from codemap.config import Config, ConfigError, find_config, load_config
 from codemap.extract import GrammarUnavailable, load_grammars
+from codemap.render import load_catalog
+from codemap.search import format_hits, search
+from codemap.stats import format_stats
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -29,6 +32,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     search = sub.add_parser("search", help="find types and methods by name and summary")
     search.add_argument("terms", nargs="+")
+    search.add_argument("-n", "--limit", type=int, default=10, help="most results to show (default 10)")
 
     check = sub.add_parser("check", help="exit nonzero if coverage is below threshold")
     check.add_argument("--base", help="git ref: also fail on new public types without summaries")
@@ -57,6 +61,10 @@ def main(argv: list[str] | None = None) -> int:
             return _build(config, quiet=quiet, force=args.force)
         if args.command == "setup":
             return _setup(config)
+        if args.command == "search":
+            return _search(config, args.terms, args.limit)
+        if args.command == "stats":
+            return _stats(config)
     except (ConfigError, GrammarUnavailable) as e:
         hint = " (run `codemap setup` while online)" if isinstance(e, GrammarUnavailable) else ""
         if quiet:
@@ -94,4 +102,45 @@ def _build(config: Config, *, quiet: bool, force: bool) -> int:
 def _setup(config: Config) -> int:
     grammars = load_grammars(config.languages)
     print(f"codemap: grammars ready: {', '.join(grammars)}")
+    return EXIT_OK
+
+
+def _fresh_catalog(config: Config) -> dict | None:
+    """Bring the map up to date, then read it.
+
+    Refreshing first means a search mid-session sees classes written minutes
+    ago; a warm build costs a few hundredths of a second. If the refresh fails
+    (grammars missing offline, a file that won't parse), the last map is still
+    worth searching, so warn and go on.
+    """
+    try:
+        result = build(config)
+        if result.errors:
+            print(f"codemap: {len(result.errors)} files failed to parse; "
+                  "run `codemap build` for details", file=sys.stderr)
+    except GrammarUnavailable as e:
+        print(f"codemap: map not refreshed: {e}", file=sys.stderr)
+    catalog = load_catalog(config.output_path)
+    if catalog is None:
+        print("codemap: no usable map; run `codemap build`", file=sys.stderr)
+    return catalog
+
+
+def _search(config: Config, terms: list[str], limit: int) -> int:
+    catalog = _fresh_catalog(config)
+    if catalog is None:
+        return EXIT_FAILED
+    hits = search(catalog["types"], terms, limit=max(1, limit))
+    if not hits:
+        print(f"codemap: nothing matches {' '.join(terms)!r}")
+        return EXIT_OK
+    print(format_hits(hits))
+    return EXIT_OK
+
+
+def _stats(config: Config) -> int:
+    catalog = _fresh_catalog(config)
+    if catalog is None:
+        return EXIT_FAILED
+    print(format_stats(catalog, config.min_type_coverage))
     return EXIT_OK

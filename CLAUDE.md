@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-M1 (generator) in progress. Done: Java and TypeScript/JavaScript extractors, `codemap build` (cache, process pool, outputs), `codemap setup`. Not yet: `search`, `stats`, `check`, CommonJS (`module.exports`). `SPEC.md` is the authoritative design and holds the milestones, risks, and open questions. Read it before starting any work.
+M1 (generator) in progress. Done: Java and TypeScript/JavaScript extractors, `codemap build` (cache, process pool, outputs), `search`, `stats`, `setup`. Not yet: `check` (M3), module descriptions in INDEX.md. CommonJS (`module.exports`) is out of scope: the JS codebases are all ES modules. `SPEC.md` is the authoritative design and holds the milestones, risks, and open questions. Read it before starting any work.
 
 Decided: **build** our own (see `docs/prior-art/aider-repomap.md`), in **Python**, with a **process pool** for parallelism. Read SPEC.md's doc-comment adjacency rules and parallelism note before writing extraction code; both came from measured spikes and are easy to get wrong.
 
@@ -24,7 +24,7 @@ To try `build` on a real repo without leaving files in it, use a scratch dir wit
 
 The CLI looks for `.codemap.toml` in the current directory and its parents. With no config, `build --quiet` exits 0 silently (the SessionStart hook depends on this); every other command exits 2. `build --quiet` never exits nonzero: it is hook mode and prints a one-line hint instead.
 
-Code layout: `extract/` turns one file into `TypeEntry` records (the unit workers run and the cache stores); `build.py` finds files, consults the cache, and runs extraction; `render.py` writes `.codemap/`. The cache is keyed by a fingerprint of the extraction code (`model.py`, `summary.py`, `extract/*.py`): changing any of them re-parses everything. A separate fingerprint of `render.py` rewrites the outputs without re-parsing. A new module that affects either output must be added to the matching fingerprint in `build.py`.
+Code layout: `extract/` turns one file into `TypeEntry` records (the unit workers run and the cache stores); `build.py` finds files, consults the cache, and runs extraction; `render.py` writes `.codemap/`; `search.py` and `stats.py` read `codemap.json` (both commands run an incremental build first, so they never see a stale map). The cache is keyed by a fingerprint of the extraction code (`model.py`, `summary.py`, `extract/*.py`): changing any of them re-parses everything. A separate fingerprint of `render.py` rewrites the outputs without re-parsing. A new module that affects either output must be added to the matching fingerprint in `build.py`.
 
 ## What codemap is
 
