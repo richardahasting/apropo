@@ -157,5 +157,5 @@ Formats a start/end pair as a human-readable range.
 ## Open questions
 
 1. Final name (check `codemap` against PyPI and npm).
-2. ~~Public or private repo, and license.~~ Decided: GPL-3.0; private for now, public once M2 works.
+2. ~~Public or private repo, and license.~~ Decided: GPL-3.0. Private for now; will go public later.
 3. Should `search` use embeddings later, or is keyword ranking enough? Start with keywords and measure.
