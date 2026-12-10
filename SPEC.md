@@ -220,7 +220,7 @@ Keyword ranking, implemented 2026-12-10 (`search.py`; the weights are constants 
 ## Open questions
 
 1. Final name (check `codemap` against PyPI and npm).
-2. ~~Public or private repo, and license.~~ Decided: GPL-3.0. Private for now; will go public later.
+2. ~~Public or private repo, and license.~~ Decided: GPL-3.0. Public since 2026-12-10.
 3. Should `search` use embeddings later, or is keyword ranking enough? Start with keywords and measure.
    **Measured 2026-12-10:** 24 queries phrased as an assistant describes code it is about to write (e.g. "hide a card from the board without deleting it" → `archiveCard`), each with known right answers in toodoo. Embeddings: `jina-embeddings-v2-base-en` on the macmini's Ollama (the model OpenBrain uses), one vector per entry from its name split into words plus its summary.
 

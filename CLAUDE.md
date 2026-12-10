@@ -59,5 +59,5 @@ Richard and Claude are the only developers, and work is linear. Commit and push 
 
 ## Project facts
 
-- License: GPL-3.0. The repo is private for now and will go public later.
+- License: GPL-3.0 (`LICENSE`). Public on GitHub since 2026-12-10.
 - The name `codemap` is a working name. Check it against PyPI and npm before publishing.
