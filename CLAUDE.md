@@ -8,7 +8,7 @@ M1 (generator) in progress. The scaffold (config, model, summary pipeline, CLI s
 
 Decided: **build** our own (see `docs/prior-art/aider-repomap.md`), in **Python**, with a **process pool** for parallelism. Read SPEC.md's doc-comment adjacency rules and parallelism note before writing extraction code; both came from measured spikes and are easy to get wrong.
 
-`first_sentence()` in `src/codemap/summary.py` is deliberately left for Richard to write (TODO(richard)). Don't implement it unless he asks.
+Summary sentences skip the abbreviations in `summary.ABBREVIATIONS` (e.g., i.e., etc., vs.). The list is meant to grow: when a real summary gets cut short by an abbreviation, add it there and add a test case.
 
 ## Commands
 

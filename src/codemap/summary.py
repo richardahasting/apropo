@@ -20,6 +20,21 @@ _INLINE_TAG = re.compile(r"\{@(\w+)\s*([^}]*)\}")
 _HTML_TAG = re.compile(r"</?[a-zA-Z][^>]*>")
 _WHITESPACE = re.compile(r"\s+")
 
+# Abbreviations whose trailing ". " must not end the summary sentence. Written
+# without the final period. This list is meant to grow: when a real summary is
+# cut short by an abbreviation, add it here and add a case to
+# tests/test_summary.py::test_first_sentence. (Decision 2026-12-10.)
+ABBREVIATIONS = ("e.g", "i.e", "etc", "vs")
+
+# A period followed by whitespace: a candidate sentence end.
+_SENTENCE_END = re.compile(r"\.(?=\s)")
+# True when the text *before* a candidate period ends in a listed abbreviation,
+# as a whole word ("vs" matches, "pvs" does not).
+_ENDS_IN_ABBREVIATION = re.compile(
+    r"(?:^|[\s(,])(?:" + "|".join(re.escape(a) for a in ABBREVIATIONS) + r")$",
+    re.IGNORECASE,
+)
+
 
 def clean_doc_comment(raw: str) -> str:
     """Strip comment delimiters and the leading ``*`` gutter from each line."""
@@ -76,17 +91,19 @@ def first_sentence(text: str) -> str:
     The spec's rule: the summary is the text up to and including the first
     period that is followed by whitespace, or the whole text if there is none.
     "v1.2" and "java.util.List" survive because their periods are not followed
-    by whitespace.
+    by whitespace. A period that ends one of ``ABBREVIATIONS`` is skipped.
 
     Examples:
-        "Formats a range. Second sentence."  -> "Formats a range."
-        "Formats a range"                    -> "Formats a range"
-        "Parses v1.2 strings. More."         -> "Parses v1.2 strings."
+        "Formats a range. Second sentence."    -> "Formats a range."
+        "Formats a range"                      -> "Formats a range"
+        "Parses v1.2 strings. More."           -> "Parses v1.2 strings."
+        "Parses dates, e.g. 2026-12-10. More." -> "Parses dates, e.g. 2026-12-10."
     """
-    # TODO(richard): implement the first-sentence rule. See the docstring and
-    # tests/test_summary.py. One open decision is yours: abbreviations such as
-    # "e.g. " and "i.e. " end in a period followed by a space.
-    raise NotImplementedError
+    for match in _SENTENCE_END.finditer(text):
+        if _ENDS_IN_ABBREVIATION.search(text, 0, match.start()):
+            continue
+        return text[: match.start() + 1]
+    return text
 
 
 def summarize(raw_comment: str | None) -> str | None:

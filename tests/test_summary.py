@@ -54,14 +54,21 @@ def test_strip_markup(text, expected):
         ("Formats a range.", "Formats a range."),
         ("Parses v1.2 strings. More.", "Parses v1.2 strings."),
         ("Wraps java.util.List safely. More.", "Wraps java.util.List safely."),
+        # Abbreviations in ABBREVIATIONS don't end the sentence (decision 2026-12-10).
+        ("Parses dates, e.g. 2026-12-10. More.", "Parses dates, e.g. 2026-12-10."),
+        ("Returns the key, i.e. the id. More.", "Returns the key, i.e. the id."),
+        ("Compares a vs. b. More.", "Compares a vs. b."),
+        ("Lists tags (e.g. bug). More.", "Lists tags (e.g. bug)."),
+        ("Accepts E.G. caps. More.", "Accepts E.G. caps."),
+        # Whole words only: "pvs" is not "vs".
+        ("Reads pvs. More.", "Reads pvs."),
+        # Known trade-off: an "etc." that really ends a sentence runs on into
+        # the next one. Accepted; summaries ending in "etc." are rare.
+        ("Supports A, B, etc. Second.", "Supports A, B, etc. Second."),
     ],
 )
 def test_first_sentence(text, expected):
     assert first_sentence(text) == expected
-
-
-# TODO(richard): add a case recording your abbreviation decision, e.g.
-#   ("Parses dates, e.g. 2026-12-10. More.", ???),
 
 
 def test_summarize_full_pipeline():
