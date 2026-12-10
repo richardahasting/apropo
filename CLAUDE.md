@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Design stage: there is no code yet, so there are no build, lint, or test commands. `SPEC.md` (v0.1) is the authoritative design and holds the milestones, risks, and open questions. Read it before starting any work, and update this file with real commands once the M1 scaffold exists.
 
-The first task in the spec comes before any code: review prior art (Aider's tree-sitter "repo map" first, then universal-ctags and Javadoc/TypeDoc) and decide whether to **build, fork, or wrap**. Don't start the generator until that decision is recorded.
+The build-vs-fork decision is made: **build** (see `docs/prior-art/aider-repomap.md`). Next is the M1 generator. Read the doc-comment adjacency rules in SPEC.md before writing any extraction code; they came from a parsing spike and are easy to get wrong.
 
 ## What codemap is
 

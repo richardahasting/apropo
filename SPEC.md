@@ -32,12 +32,18 @@ The cure is cheap once you have it: before writing something new, look for somet
 
 Decision point after review: build, fork, or wrap.
 
+**Decided 2026-12-10: build.** Aider's repo map was reviewed; see [docs/prior-art/aider-repomap.md](docs/prior-art/aider-repomap.md). It discards doc comments, ignores visibility, and produces a chat-relative excerpt rather than a complete catalog. We borrow its identifier weighting for `search` ranking, and its lesson that a cache must be disposable.
+
 ## Architecture
 
 ### Implementation
 
 - **Language:** Python 3.11+, distributed as a CLI installable with `pipx` or `uv tool install`.
-- **Parsing:** tree-sitter via `tree-sitter-language-pack` (prebuilt grammars). Doc comments are taken from the comment node immediately preceding each declaration.
+- **Parsing:** tree-sitter via `tree-sitter-language-pack` (prebuilt grammars). Use only its `get_language()` with `tree_sitter.Parser`; its built-in `process()` extractor misses Javadoc and exported TS doc comments. Pin the version: 2.x broke the 1.x API.
+- **Grammars download at first use** (into `~/.cache/tree-sitter-language-pack/<version>/`). `codemap setup` prefetches the grammars a config names, and every other command fails quietly with a one-line hint if one is missing.
+- **Doc comments** come from the comment node immediately preceding each declaration, found by a small per-language walker:
+  - Java: only a `/**` block comment counts; `//` and `/* */` do not. Annotations sit inside `modifiers`, so they don't separate the Javadoc from its declaration.
+  - TypeScript: when the declaration's parent is an `export_statement`, the doc comment precedes the parent, not the declaration.
 - **Why not JavaParser:** Java-only. tree-sitter gives one code path for every language.
 
 ### Languages, in priority order
@@ -112,6 +118,7 @@ Formats a start/end pair as a human-readable range.
 | `codemap search <terms...>` | Rank types and methods by name and summary match. Prints top N with path and summary. |
 | `codemap check` | Exit nonzero if coverage is below threshold, or if public types added since `--base <ref>` lack summaries. For CI. |
 | `codemap stats` | Counts, coverage, and the largest modules missing summaries. |
+| `codemap setup` | Prefetch the tree-sitter grammars the config needs. Run once after install; the plugin runs it too. |
 
 ### Performance targets
 
@@ -120,7 +127,7 @@ Formats a start/end pair as a human-readable range.
 
 ## Claude Code integration: a plugin, installed once at user level
 
-1. **SessionStart hook.** If `.codemap.toml` exists, run `codemap build --quiet` and print one line: `codemap: 612 types indexed (94% summarized). Check .codemap/INDEX.md before creating new classes or methods.` If there's no config, it does nothing.
+1. **SessionStart hook.** If `.codemap.toml` exists, run `codemap build --quiet` and print one line: `codemap: 612 types indexed (94% summarized). Check .codemap/INDEX.md before creating new classes or methods.` If there's no config, it does nothing. It never fails the session: if grammars are missing or the build errors, it prints a one-line hint instead.
 2. **Reuse rule.** This snippet goes in the user-level CLAUDE.md:
    > Before creating a new class, interface, module, or public method, search the code map (`codemap search` or `.codemap/`) for existing code that does the same or nearly the same job. If something fits most of the need, extend or reuse it. If you create something new anyway, state in the plan which candidates you considered and why they didn't fit. Things that only look alike can stay separate; don't force a shared abstraction.
 3. **`reuse-scout` subagent** (`model: haiku`; tools: Read, Grep, Glob, and Bash limited to `codemap search`). Input: a description of what's about to be built. Output: up to five candidates, each with path, summary, and one line on fit. The main model makes the final call.
