@@ -95,6 +95,8 @@ def test_summarize_returns_none_without_description(raw):
     ("/** Wraps a <p>paragraph</p> and a <a href=\"x\">link</a>. */", "Wraps a paragraph and a link."),
     ("/** Shows `a &lt; b` literally. */", "Shows `a &lt; b` literally."),
     ("/** Unclosed {@code tag here. */", "Unclosed {@code tag here."),
+    ("/** The title, or {@value #HIDDEN_TITLE} if hidden. */", "The title, or HIDDEN_TITLE if hidden."),
+    ("/** Up to {@value Limits#MAX} items. */", "Up to Limits.MAX items."),
 ])
 def test_generics_braces_and_code_survive_markup_stripping(raw, expected):
     assert summarize(raw) == expected

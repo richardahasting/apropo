@@ -85,7 +85,9 @@ def _render_inline_tag(tag: str, body: str) -> str:
         if label.strip():
             return label.strip()
         return target.lstrip("#").replace("#", ".")
-    return body  # {@code x}, {@literal x}, {@value X}, unknown tags: keep the text
+    if tag == "value":
+        return body.lstrip("#").replace("#", ".")  # {@value #MAX} -> MAX, {@value Foo#MAX} -> Foo.MAX
+    return body  # {@code x}, {@literal x}, unknown tags: keep the text
 
 
 def _inline_tags(text: str, literal: list[str]) -> str:
