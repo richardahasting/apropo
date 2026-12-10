@@ -170,6 +170,16 @@ def test_module_filenames():
         "com.toodoo.board": "board.md",
     }
     assert module_filenames(["com.example.shapes"]) == {"com.example.shapes": "shapes.md"}
+    # Java packages and web directories in one repo are shortened separately.
+    assert module_filenames(
+        ["com.toodoo.board", "com.toodoo.service", "toodoo-web/src", "toodoo-web/src/api", "toodoo-mcp/src"]
+    ) == {
+        "com.toodoo.board": "board.md",
+        "com.toodoo.service": "service.md",
+        "toodoo-mcp/src": "toodoo-mcp.md",
+        "toodoo-web/src": "toodoo-web.md",
+        "toodoo-web/src/api": "api.md",
+    }
 
 
 def test_cli_quiet_without_config_is_silent_success(tmp_path, monkeypatch, capsys):

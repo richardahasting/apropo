@@ -77,32 +77,44 @@ def glob_to_regex(pattern: str) -> re.Pattern[str]:
 
 
 def discover(config: Config) -> list[tuple[Path, str, str]]:
-    """All files to catalog as (absolute path, repo-relative path, language), sorted."""
-    output_dir = config.output_path
+    """All files to catalog as (absolute path, repo-relative path, language), sorted.
+
+    Runs on every warm build, so the per-file loop sticks to string operations:
+    relative paths are computed once per directory, not once per file.
+    """
+    output_dir = str(config.output_path)
+    root = str(config.root)
     found: dict[str, tuple[Path, str, str]] = {}
     for source in config.sources:
         # Lexical, not resolved: a symlinked source dir must still map to paths
         # under the repo root.
-        base = config.root / source.path
-        if not base.is_dir():
+        base = os.path.join(root, source.path)
+        if not os.path.isdir(base):
             raise ConfigError(f"source path '{source.path}' is not a directory under {config.root}")
         excludes = [glob_to_regex(g) for g in source.exclude]
         for dirpath, dirnames, filenames in os.walk(base):
-            current = Path(dirpath)
             dirnames[:] = sorted(
                 d for d in dirnames
-                if d not in _ALWAYS_SKIP_DIRS and not d.startswith(".") and (current / d) != output_dir
+                if d not in _ALWAYS_SKIP_DIRS and not d.startswith(".")
+                and os.path.join(dirpath, d) != output_dir
             )
+            rel_dir = _posix_rel(dirpath, root)
+            within_dir = _posix_rel(dirpath, base)
             for name in filenames:
-                path = current / name
-                if grammar_for(source.language, path) is None:
+                if grammar_for(source.language, name) is None:
                     continue
-                within_source = path.relative_to(base).as_posix()
+                within_source = f"{within_dir}/{name}" if within_dir else name
                 if any(rx.match(within_source) for rx in excludes):
                     continue
-                rel = path.relative_to(config.root).as_posix()
-                found.setdefault(rel, (path, rel, source.language))  # first source wins on overlap
+                rel = f"{rel_dir}/{name}" if rel_dir else name
+                found.setdefault(rel, (Path(dirpath, name), rel, source.language))  # first source wins
     return [found[k] for k in sorted(found)]
+
+
+def _posix_rel(path: str, start: str) -> str:
+    """``path`` relative to ``start`` with forward slashes; "" when they are equal."""
+    rel = os.path.relpath(path, start)
+    return "" if rel == "." else rel.replace(os.sep, "/")
 
 
 def _fingerprint(*relpaths: str) -> str:

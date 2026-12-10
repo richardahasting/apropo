@@ -7,12 +7,14 @@ returning plain, picklable values.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from pathlib import Path
 
 import tree_sitter
 import tree_sitter_language_pack as tslp
 
+from codemap.extract.ecmascript import extract_ecmascript
 from codemap.extract.java import extract_java
 from codemap.model import TypeEntry
 
@@ -21,12 +23,19 @@ Extractor = Callable[[tree_sitter.Node, str], list[TypeEntry]]
 # config language -> extractor
 EXTRACTORS: dict[str, Extractor] = {
     "java": extract_java,
+    "typescript": extract_ecmascript,
+    "javascript": extract_ecmascript,
 }
 
 # config language -> {file suffix: tree-sitter grammar name}
 GRAMMARS: dict[str, dict[str, str]] = {
     "java": {".java": "java"},
+    "typescript": {".ts": "typescript", ".mts": "typescript", ".cts": "typescript", ".tsx": "tsx"},
+    "javascript": {".js": "javascript", ".jsx": "javascript", ".mjs": "javascript", ".cjs": "javascript"},
 }
+
+# Declaration files describe code that lives elsewhere (usually a dependency).
+_SKIPPED_SUFFIXES = (".d.ts", ".d.mts", ".d.cts")
 
 # One Parser per grammar per process. Parsers are cheap to reuse and are never
 # shared across processes (each worker builds its own on first use).
@@ -35,7 +44,10 @@ _parsers: dict[str, tree_sitter.Parser] = {}
 
 def grammar_for(language: str, path: Path | str) -> str | None:
     """The grammar to parse ``path`` with, or None if the language doesn't cover it."""
-    return GRAMMARS[language].get(Path(path).suffix)
+    name = os.path.basename(path)  # string ops: this runs once per file on every build
+    if name.endswith(_SKIPPED_SUFFIXES):
+        return None
+    return GRAMMARS[language].get(os.path.splitext(name)[1])
 
 
 class GrammarUnavailable(Exception):

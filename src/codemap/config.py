@@ -8,8 +8,8 @@ from pathlib import Path, PurePosixPath
 
 CONFIG_NAME = ".codemap.toml"
 
-# Languages with an extractor. A ``typescript`` source also covers .tsx files.
-SUPPORTED_LANGUAGES = frozenset({"java", "typescript"})
+# Languages with an extractor. ``typescript`` also covers .tsx; ``javascript`` covers .jsx/.mjs/.cjs.
+SUPPORTED_LANGUAGES = frozenset({"java", "typescript", "javascript"})
 
 
 class ConfigError(Exception):

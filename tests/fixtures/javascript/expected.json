@@ -1,0 +1,87 @@
+[
+  {
+    "name": "anon",
+    "kind": "function",
+    "path": "lib/anon.mjs",
+    "line": 2,
+    "module": "lib",
+    "summary": "Anonymous default export: named after the file.",
+    "signature": "anon(input)",
+    "members": []
+  },
+  {
+    "name": "LruCache",
+    "kind": "class",
+    "path": "lib/cache.js",
+    "line": 4,
+    "module": "lib",
+    "summary": "A tiny LRU cache.",
+    "signature": null,
+    "members": [
+      {
+        "name": "constructor",
+        "signature": "constructor(limit)",
+        "line": 6,
+        "summary": "Creates a cache holding at most `limit` entries."
+      },
+      {
+        "name": "get",
+        "signature": "get(key)",
+        "line": 13,
+        "summary": "Returns the cached value, or undefined."
+      },
+      {
+        "name": "set",
+        "signature": "set(key, value)",
+        "line": 16,
+        "summary": "Stores a value."
+      },
+      {
+        "name": "from",
+        "signature": "from(entries, limit = 100)",
+        "line": 31,
+        "summary": "Builds a cache from entries."
+      }
+    ]
+  },
+  {
+    "name": "memoize",
+    "kind": "function",
+    "path": "lib/cache.js",
+    "line": 35,
+    "module": "lib",
+    "summary": "Memoizes a one-argument function.",
+    "signature": "memoize(fn)",
+    "members": []
+  },
+  {
+    "name": "double",
+    "kind": "function",
+    "path": "lib/cache.js",
+    "line": 38,
+    "module": "lib",
+    "summary": "Single-parameter arrow without parentheses.",
+    "signature": "double(x)",
+    "members": []
+  },
+  {
+    "name": "debounce",
+    "kind": "function",
+    "path": "lib/cache.js",
+    "line": 47,
+    "module": "lib",
+    "summary": "Default export by name.",
+    "signature": "debounce(fn, ms)",
+    "members": []
+  },
+  {
+    "name": "Button",
+    "kind": "function",
+    "path": "ui/Button.jsx",
+    "line": 2,
+    "module": "ui",
+    "summary": "A clickable button.",
+    "signature": "Button({ label, onClick })",
+    "members": []
+  }
+]

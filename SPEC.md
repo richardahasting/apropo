@@ -44,7 +44,12 @@ Decision point after review: build, fork, or wrap.
 - **Grammars download at first use** (into `~/.cache/tree-sitter-language-pack/<version>/`). `codemap setup` prefetches the grammars a config names, and every other command fails quietly with a one-line hint if one is missing.
 - **Doc comments** come from the comment node immediately preceding each declaration, found by a small per-language walker:
   - Java: only a `/**` block comment counts; `//` and `/* */` do not. Annotations sit inside `modifiers`, so they don't separate the Javadoc from its declaration.
-  - TypeScript: when the declaration's parent is an `export_statement`, the doc comment precedes the parent, not the declaration.
+  - TypeScript: when the declaration's parent is an `export_statement`, the doc comment precedes the parent, not the declaration. Decorators sit on the `export_statement` too, so they don't break this.
+- **TypeScript / JavaScript public API** (one extractor for both, `extract/ecmascript.py`; decided 2026-12-10):
+  - Public means exported: inline (`export class X`) or by an export clause (`export { x }`, `export default x`). Re-exports from other files are skipped; they are cataloged where they are defined. `.d.ts` files are skipped.
+  - Exported functions, including `const` arrow functions and calls wrapping one (`React.memo(...)`, `forwardRef(...)`), are entries of their own (kind `function`), since components and hooks are the main reusable units.
+  - An exported `const` object literal with function members is an entry of kind `object` (API clients such as `cardApi = { get: ... }`), without getter/setter trimming. Data-only constants are not cataloged.
+  - Class members follow the Java rules (public and protected; undocumented constructors and accessors trimmed), minus `private`, `#private`, and `_underscored` names. A JSDoc `@private` or `@internal` tag hides any item. Overloads collapse into one entry.
 - **Why not JavaParser:** Java-only. tree-sitter gives one code path for every language.
 
 ### Languages, in priority order
@@ -54,7 +59,8 @@ Decision point after review: build, fork, or wrap.
 | 1 | Java | Javadoc |
 | 1 | TypeScript / TSX | TSDoc / JSDoc |
 | 2 | Python | docstrings |
-| 3 | JavaScript, Go, shell | as available |
+| 1 | JavaScript / JSX (ES modules; done 2026-12-10, CommonJS not yet) | JSDoc |
+| 3 | Go, shell | as available |
 
 ### Summary extraction rules
 

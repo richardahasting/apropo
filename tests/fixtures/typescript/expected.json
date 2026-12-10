@@ -1,0 +1,248 @@
+[
+  {
+    "name": "BoardService",
+    "kind": "class",
+    "path": "board/service.ts",
+    "line": 5,
+    "module": "board",
+    "summary": "Moves cards between columns, e.g. on drag and drop.",
+    "signature": null,
+    "members": [
+      {
+        "name": "constructor",
+        "signature": "constructor(api: Api)",
+        "line": 7,
+        "summary": "Creates the service."
+      },
+      {
+        "name": "moveCard",
+        "signature": "moveCard(id: string, to: string): Promise<void>",
+        "line": 10,
+        "summary": "Moves a card to another column."
+      },
+      {
+        "name": "onMoved",
+        "signature": "onMoved(card: Card): void",
+        "line": 13,
+        "summary": "Protected hook for subclasses."
+      },
+      {
+        "name": "name",
+        "signature": "get name(): string",
+        "line": 26,
+        "summary": "A documented accessor is kept."
+      },
+      {
+        "name": "create",
+        "signature": "create<T extends Card>(seed: T, ...rest: T[]): BoardService",
+        "line": 29,
+        "summary": "Static factory."
+      },
+      {
+        "name": "reset",
+        "signature": "reset(): void",
+        "line": 32,
+        "summary": null
+      }
+    ]
+  },
+  {
+    "name": "ColumnStrategy",
+    "kind": "class",
+    "path": "board/service.ts",
+    "line": 36,
+    "module": "board",
+    "summary": "Base for column strategies.",
+    "signature": "ColumnStrategy<T>",
+    "members": [
+      {
+        "name": "pick",
+        "signature": "pick(card: T): string",
+        "line": 38,
+        "summary": "Picks the target column."
+      }
+    ]
+  },
+  {
+    "name": "Board",
+    "kind": "interface",
+    "path": "board/service.ts",
+    "line": 42,
+    "module": "board",
+    "summary": "Shape of a board.",
+    "signature": null,
+    "members": [
+      {
+        "name": "column",
+        "signature": "column(id: string): Column | undefined",
+        "line": 45,
+        "summary": "Finds a column by id."
+      }
+    ]
+  },
+  {
+    "name": "CardId",
+    "kind": "type",
+    "path": "board/service.ts",
+    "line": 49,
+    "module": "board",
+    "summary": "A card's identifier.",
+    "signature": null,
+    "members": []
+  },
+  {
+    "name": "Result",
+    "kind": "type",
+    "path": "board/service.ts",
+    "line": 52,
+    "module": "board",
+    "summary": "A generic result.",
+    "signature": "Result<T, E = Error>",
+    "members": []
+  },
+  {
+    "name": "Priority",
+    "kind": "enum",
+    "path": "board/service.ts",
+    "line": 55,
+    "module": "board",
+    "summary": "Swimlane priorities.",
+    "signature": null,
+    "members": []
+  },
+  {
+    "name": "laterExported",
+    "kind": "function",
+    "path": "board/service.ts",
+    "line": 63,
+    "module": "board",
+    "summary": "Exported later through an export clause.",
+    "signature": "laterExported(x: number): number",
+    "members": []
+  },
+  {
+    "name": "CardListProps",
+    "kind": "interface",
+    "path": "components/CardList.tsx",
+    "line": 4,
+    "module": "components",
+    "summary": "Props for CardList.",
+    "signature": null,
+    "members": []
+  },
+  {
+    "name": "CardList",
+    "kind": "function",
+    "path": "components/CardList.tsx",
+    "line": 10,
+    "module": "components",
+    "summary": "Renders the cards of one column.",
+    "signature": "CardList({ cards, onSelect }: CardListProps)",
+    "members": []
+  },
+  {
+    "name": "Badge",
+    "kind": "function",
+    "path": "components/CardList.tsx",
+    "line": 15,
+    "module": "components",
+    "summary": "A memoized badge.",
+    "signature": "Badge({ n }: { n: number })",
+    "members": []
+  },
+  {
+    "name": "CardListPage",
+    "kind": "function",
+    "path": "components/CardList.tsx",
+    "line": 20,
+    "module": "components",
+    "summary": "The default export of this file.",
+    "signature": "CardListPage()",
+    "members": []
+  },
+  {
+    "name": "formatRelative",
+    "kind": "function",
+    "path": "util/dates.ts",
+    "line": 5,
+    "module": "util",
+    "summary": "Formats a relative date.",
+    "signature": "formatRelative(d: Date, now?: Date): string",
+    "members": []
+  },
+  {
+    "name": "toSlug",
+    "kind": "function",
+    "path": "util/dates.ts",
+    "line": 8,
+    "module": "util",
+    "summary": "Arrow-function export.",
+    "signature": "toSlug(s: string): string",
+    "members": []
+  },
+  {
+    "name": "parse",
+    "kind": "function",
+    "path": "util/dates.ts",
+    "line": 11,
+    "module": "util",
+    "summary": "Function-expression export.",
+    "signature": "parse(raw: string): Date",
+    "members": []
+  },
+  {
+    "name": "pad",
+    "kind": "function",
+    "path": "util/dates.ts",
+    "line": 17,
+    "module": "util",
+    "summary": "Overloaded: one entry.",
+    "signature": "pad(n: number): string",
+    "members": []
+  },
+  {
+    "name": "stream",
+    "kind": "function",
+    "path": "util/dates.ts",
+    "line": 22,
+    "module": "util",
+    "summary": "Generic identity.",
+    "signature": "stream<T>(items: T[]): AsyncGenerator<T>",
+    "members": []
+  },
+  {
+    "name": "cardApi",
+    "kind": "object",
+    "path": "util/dates.ts",
+    "line": 25,
+    "module": "util",
+    "summary": "REST client for cards.",
+    "signature": null,
+    "members": [
+      {
+        "name": "get",
+        "signature": "get(id: number): Promise<Card>",
+        "line": 27,
+        "summary": "Fetches one card."
+      },
+      {
+        "name": "getAll",
+        "signature": "getAll()",
+        "line": 29,
+        "summary": "Lists every card; a getter-looking name that must not be trimmed."
+      },
+      {
+        "name": "update",
+        "signature": "update(id: number, patch: Partial<Card>)",
+        "line": 30,
+        "summary": null
+      },
+      {
+        "name": "delete",
+        "signature": "delete(id: number)",
+        "line": 31,
+        "summary": null
+      }
+    ]
+  }
+]

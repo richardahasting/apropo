@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-M1 (generator) in progress. Done: Java extractor, `codemap build` (cache, process pool, outputs), `codemap setup`. Not yet: TypeScript extractor, `search`, `stats`, `check`. `SPEC.md` is the authoritative design and holds the milestones, risks, and open questions. Read it before starting any work.
+M1 (generator) in progress. Done: Java and TypeScript/JavaScript extractors, `codemap build` (cache, process pool, outputs), `codemap setup`. Not yet: `search`, `stats`, `check`, CommonJS (`module.exports`). `SPEC.md` is the authoritative design and holds the milestones, risks, and open questions. Read it before starting any work.
 
 Decided: **build** our own (see `docs/prior-art/aider-repomap.md`), in **Python**, with a **process pool** for parallelism. Read SPEC.md's doc-comment adjacency rules and parallelism note before writing extraction code; both came from measured spikes and are easy to get wrong.
 

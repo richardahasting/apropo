@@ -62,19 +62,33 @@ def outputs_exist(out: Path) -> bool:
     return (out / INDEX_NAME).is_file() and (out / JSON_NAME).is_file()
 
 
-def module_filenames(modules: list[str]) -> dict[str, str]:
-    """Short, unique file names: drop the prefix every module shares.
+# Path segments too generic to name a module file after.
+_GENERIC_SEGMENTS = frozenset({"src", "lib", "main", "java", "app", "source", "sources", "js", "ts"})
 
-    ``com.toodoo.board`` and ``com.toodoo.util.dates`` become ``board.md`` and
-    ``util-dates.md``. A module equal to the shared prefix keeps its last segment.
+
+def module_filenames(modules: list[str]) -> dict[str, str]:
+    """Short, unique file names: drop the prefix shared within each group of modules.
+
+    Modules are grouped by their first segment, so Java packages and web
+    directories in one repo are shortened separately. ``com.toodoo.board`` and
+    ``com.toodoo.util.dates`` become ``board.md`` and ``util-dates.md``;
+    ``toodoo-web/src/api`` becomes ``api.md``. A module equal to its group's
+    shared prefix is named after its last non-generic segment
+    (``toodoo-web/src`` -> ``toodoo-web.md``).
     """
     segments = {m: [s for s in re.split(r"[./]", m) if s] for m in modules}
-    common = os.path.commonprefix(list(segments.values())) if modules else []
+    groups: dict[str, list[list[str]]] = defaultdict(list)
+    for parts in segments.values():
+        groups[parts[0] if parts else ""].append(parts)
+    common = {key: os.path.commonprefix(members) for key, members in groups.items()}
     names: dict[str, str] = {}
     used: set[str] = set()
     for module in sorted(modules):
         parts = segments[module]
-        rest = parts[len(common):] or parts[-1:] or ["module"]
+        rest = parts[len(common[parts[0] if parts else ""]):]
+        if not rest:
+            specific = [p for p in parts if p.lower() not in _GENERIC_SEGMENTS]
+            rest = specific[-1:] or parts[-1:] or ["module"]
         stem = re.sub(r"[^a-z0-9_-]+", "-", "-".join(rest).lower()).strip("-") or "module"
         name, n = f"{stem}.md", 2
         while name in used or name == INDEX_NAME.lower():
