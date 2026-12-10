@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-M1–M3 done; M4 in progress. Done: Java, TypeScript/JavaScript and Python extractors, `apropo build` (cache, process pool, outputs), `search` (vectors via Ollama or a local model, keyword fallback), `embed`, `stats`, `setup`. Plugin: SessionStart hook (map + reuse rule), `reuse-scout` agent, `apropo mcp` search tool, `/apropo-backfill` skill. `check` (coverage gate plus `--base` new-code rule; design in SPEC.md, "The check"), running in toodoo's CI. Not yet: Go/shell, the write-time hook, module descriptions in INDEX.md. CommonJS (`module.exports`) is out of scope: the JS codebases are all ES modules. `SPEC.md` is the authoritative design and holds the milestones, risks, and open questions. Read it before starting any work.
+M1–M3 done; M4 in progress. Done: Java, TypeScript/JavaScript and Python extractors, `apropo build` (cache, process pool, outputs), `search` (vectors via Ollama or a local model, keyword fallback), `embed`, `stats`, `setup`. Plugin: SessionStart hook (map + reuse rule), `reuse-scout` agent, `apropo mcp` search tool, `/apropo-backfill` skill. `check` (coverage gate plus `--base` new-code rule; design in SPEC.md, "The check"), running in toodoo's CI. Not yet: the write-time hook, module descriptions in INDEX.md. CommonJS (`module.exports`) is out of scope: the JS codebases are all ES modules. `SPEC.md` is the authoritative design and holds the milestones, risks, and open questions. Read it before starting any work.
 
 Decided: **build** our own (see `docs/prior-art/aider-repomap.md`), in **Python**, with a **process pool** for parallelism. Read SPEC.md's doc-comment adjacency rules and parallelism note before writing extraction code; both came from measured spikes and are easy to get wrong.
 
@@ -37,7 +37,7 @@ A CLI that writes a compact, searchable catalog of a codebase's public types and
 
 - **Stack:** Python 3.11+, distributed as a CLI installed with `pipx` / `uv tool install`. Parsing goes through tree-sitter via `tree-sitter-language-pack`. Every language shares one code path, which is why JavaParser and other single-language parsers were rejected.
 - **Doc comments:** taken from the comment node immediately before each declaration. The summary is the first sentence (up to the first period followed by whitespace, or the first block tag such as `@param`), with HTML and `{@link}`/`{@code}` stripped. Items with no doc comment get `(no summary)` and still count toward coverage. The default scope is public types and public methods only.
-- **Language phases:** 1 = Java and TypeScript/TSX, 2 = Python, 3 = JavaScript, Go, and shell. Done: Java, TS/TSX, JS, Python.
+- **Language phases:** 1 = Java and TypeScript/TSX, 2 = Python, 3 = JavaScript, Go, and shell. Done: Java, TS/TSX, JS, Python. Go and shell evaluated and deferred (SPEC.md, below the language table).
 - **Activation:** apropo runs only in repos that have a `.apropo.toml` at the root. With no config file, every command and hook does nothing.
 - **Output** (`.apropo/`, gitignored so stacked branches never conflict over it):
   - `INDEX.md`: one line per module, hard-capped at `max_index_lines` (default 300) to save context.

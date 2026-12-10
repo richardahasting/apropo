@@ -67,7 +67,11 @@ Decision point after review: build, fork, or wrap.
 | 1 | TypeScript / TSX | TSDoc / JSDoc |
 | 2 | Python (done 2026-12-10) | docstrings |
 | 1 | JavaScript / JSX (ES modules; done 2026-12-10. CommonJS out of scope: Richard's JS is all under 3 years old and uses ES modules) | JSDoc |
-| 3 | Go, shell | as available |
+| 3 | Go, shell | evaluated 2026-12-10, deferred (below) |
+
+**Go and shell, evaluated 2026-12-10: deferred.** Both grammars load from the pack and parse cleanly, so cost is not the obstacle. Use is: across Richard's projects on linuxserver and macbook-air there is one Go file, and the shell code is deploy and setup scripts, about ten per repo.
+- **Go** would be cheap. Exported means capitalized, and the doc comment is the run of `//` lines directly above the declaration. The one real design point: methods attach to their receiver type, which can be declared in another file of the package, while extraction and the cache work per file. That needs a merge by (package, type) at render time, or methods listed as entries of their own. Build it when there's a Go codebase to test on.
+- **Shell** has no public API to catalog. Scripts are entry points, not libraries, and functions are local helpers. A map of shell functions wouldn't stop duplication the way a map of classes does. Not planned.
 
 ### Summary extraction rules
 
