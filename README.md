@@ -92,3 +92,20 @@ jobs:
 ```
 
 Findings show as annotations on the pull request's diff. For an existing codebase, start `[check] min_type_coverage` at today's level (`apropo stats` shows it) and raise it as coverage grows.
+
+### Catching missing doc comments earlier
+
+`apropo check` runs in CI. To see a missing summary while writing the code instead, add the matching linter rule. It's the same rule apropo enforces: public types and methods need a doc comment.
+
+- **Java, Checkstyle:** inside `TreeWalker`, add
+  ```xml
+  <module name="MissingJavadocType"><property name="scope" value="public"/></module>
+  <module name="MissingJavadocMethod">
+    <property name="scope" value="public"/>
+    <property name="allowMissingPropertyJavadoc" value="true"/>
+  </module>
+  ```
+  Checkstyle also flags getters, setters and overrides, which apropo leaves out of the map. If that's too noisy, keep only `MissingJavadocType`.
+- **TypeScript and JavaScript, ESLint:** `eslint-plugin-jsdoc` with `"jsdoc/require-jsdoc": ["warn", { "publicOnly": true, "require": { "ClassDeclaration": true, "FunctionDeclaration": true, "MethodDefinition": true, "ArrowFunctionExpression": true } }]`.
+
+Both lint every public item, not just new ones. In a codebase that isn't documented yet, start them as warnings, or rely on `apropo check --base`, which flags only what a change adds.
