@@ -48,11 +48,17 @@ def _build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("stats", help="counts, coverage, and modules missing summaries")
     sub.add_parser("setup", help="prefetch the tree-sitter grammars the config needs")
+    sub.add_parser("mcp", help="serve `search` as an MCP tool on stdio (the Claude Code plugin starts this)")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
+    if args.command == "mcp":
+        # Runs in every session the plugin is enabled in, codemap repo or not:
+        # it finds the config per call, not at startup.
+        from codemap.mcp import serve
+        return serve()
 
     config_path = find_config(Path.cwd())
     if config_path is None:
@@ -131,7 +137,7 @@ def _setup(config: Config) -> int:
     return EXIT_OK
 
 
-def _fresh_catalog(config: Config) -> dict | None:
+def _fresh_catalog(config: Config, notes: list[str] | None = None) -> dict | None:
     """Bring the map up to date, then read it.
 
     Refreshing first means a search mid-session sees classes written minutes
@@ -142,13 +148,12 @@ def _fresh_catalog(config: Config) -> dict | None:
     try:
         result = build(config)
         if result.errors:
-            print(f"codemap: {len(result.errors)} files failed to parse; "
-                  "run `codemap build` for details", file=sys.stderr)
+            _note(f"{len(result.errors)} files failed to parse; run `codemap build` for details", notes)
     except GrammarUnavailable as e:
-        print(f"codemap: map not refreshed: {e}", file=sys.stderr)
+        _note(f"map not refreshed: {e}", notes)
     catalog = load_catalog(config.output_path)
     if catalog is None:
-        print("codemap: no usable map; run `codemap build`", file=sys.stderr)
+        _note("no usable map; run `codemap build`", notes)
     return catalog
 
 
@@ -170,8 +175,26 @@ def _unavailable():
     return EmbedderUnavailable
 
 
-def _note(message: str) -> None:
-    print(f"codemap: {message}", file=sys.stderr)
+def _note(message: str, notes: list[str] | None = None) -> None:
+    """Tell the reader why something degraded: on stderr, or into ``notes`` for the MCP server."""
+    if notes is None:
+        print(f"codemap: {message}", file=sys.stderr)
+    else:
+        notes.append(message)
+
+
+# Set by the MCP server, which lives for a whole session: keep each embedder
+# (and the local model it loaded) instead of building one per search.
+REUSE_EMBEDDERS = False
+_embedders: dict = {}
+
+
+def _embedder_for(settings):
+    if not REUSE_EMBEDDERS:
+        return make_embedder(settings)
+    if settings not in _embedders:
+        _embedders[settings] = make_embedder(settings)
+    return _embedders[settings]
 
 
 def _start_embed_if_needed(config: Config) -> int:
@@ -208,12 +231,12 @@ def _spawn_embed(config: Config) -> None:
         os.close(log)
 
 
-def _vector_hits(config: Config, types: list[dict], terms: list[str], limit: int):
+def _vector_hits(config: Config, types: list[dict], terms: list[str], limit: int, notes=None):
     """Rank by vectors, or return None (after saying why) to fall back to keywords."""
     try:
-        embedder = make_embedder(load_embedder_settings())
+        embedder = _embedder_for(load_embedder_settings())
     except ConfigError as e:
-        _note(f"{e}; using keyword ranking")
+        _note(f"{e}; using keyword ranking", notes)
         return None
     if embedder is None:
         return None
@@ -230,29 +253,37 @@ def _vector_hits(config: Config, types: list[dict], terms: list[str], limit: int
         if loaded.matrix is None:
             _spawn_embed(config)
             _note(f"the vector index is missing {loaded.missing} entries and is being built in the background; "
-                  "using keyword ranking for now")
+                  "using keyword ranking for now", notes)
             return None
         query = embedder.embed_query(" ".join(terms))
         return vector_search(cands, loaded.matrix, query, limit, floor=loaded.floor)
     except (_unavailable(), OSError, ConfigError) as e:
-        _note(f"vector search unavailable ({e}); using keyword ranking")
+        _note(f"vector search unavailable ({e}); using keyword ranking", notes)
         return None
 
 
-def _search(config: Config, terms: list[str], limit: int, *, keyword_only: bool = False) -> int:
-    catalog = _fresh_catalog(config)
+def run_search(config: Config, terms: list[str], limit: int = 10, *,
+               keyword_only: bool = False, notes: list[str] | None = None) -> str | None:
+    """The search results as text, or None if there is no usable map. Shared by the CLI and MCP."""
+    catalog = _fresh_catalog(config, notes)
     if catalog is None:
-        return EXIT_FAILED
+        return None
     limit = max(1, limit)
     hits = None
     if not keyword_only and not looks_like_identifier(terms):
-        hits = _vector_hits(config, catalog["types"], terms, limit)
+        hits = _vector_hits(config, catalog["types"], terms, limit, notes)
     if hits is None:
         hits = search(catalog["types"], terms, limit=limit)
     if not hits:
-        print(f"codemap: nothing matches {' '.join(terms)!r}")
-        return EXIT_OK
-    print(format_hits(hits))
+        return f"codemap: nothing matches {' '.join(terms)!r}"
+    return format_hits(hits)
+
+
+def _search(config: Config, terms: list[str], limit: int, *, keyword_only: bool = False) -> int:
+    text = run_search(config, terms, limit, keyword_only=keyword_only)
+    if text is None:
+        return EXIT_FAILED
+    print(text)
     return EXIT_OK
 
 

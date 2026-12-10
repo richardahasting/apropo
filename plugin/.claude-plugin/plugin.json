@@ -1,0 +1,9 @@
+{
+  "name": "codemap",
+  "description": "Search the code you already have before writing new code: a session-start code map, a reuse rule, a reuse-scout agent, and a doc-comment backfill skill.",
+  "version": "0.1.0",
+  "author": {
+    "name": "Richard Hasting"
+  },
+  "license": "GPL-3.0-only"
+}

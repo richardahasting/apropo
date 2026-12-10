@@ -1,0 +1,14 @@
+{
+  "name": "codemap",
+  "description": "codemap: search the code you already have before writing new code.",
+  "owner": {
+    "name": "Richard Hasting"
+  },
+  "plugins": [
+    {
+      "name": "codemap",
+      "source": "./plugin",
+      "description": "Search the code you already have before writing new code."
+    }
+  ]
+}

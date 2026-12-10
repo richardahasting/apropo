@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-M1 (generator) in progress. Done: Java and TypeScript/JavaScript extractors, `codemap build` (cache, process pool, outputs), `search` (vectors via Ollama or a local model, keyword fallback), `embed`, `stats`, `setup`. Not yet: `check` (M3), module descriptions in INDEX.md. CommonJS (`module.exports`) is out of scope: the JS codebases are all ES modules. `SPEC.md` is the authoritative design and holds the milestones, risks, and open questions. Read it before starting any work.
+M1 done; M2 (Claude Code plugin, `plugin/`) in progress. Done: Java and TypeScript/JavaScript extractors, `codemap build` (cache, process pool, outputs), `search` (vectors via Ollama or a local model, keyword fallback), `embed`, `stats`, `setup`. Plugin: SessionStart hook (map + reuse rule), `reuse-scout` agent, `codemap mcp` search tool, `/codemap-backfill` skill. Not yet: `check` (M3), module descriptions in INDEX.md. CommonJS (`module.exports`) is out of scope: the JS codebases are all ES modules. `SPEC.md` is the authoritative design and holds the milestones, risks, and open questions. Read it before starting any work.
 
 Decided: **build** our own (see `docs/prior-art/aider-repomap.md`), in **Python**, with a **process pool** for parallelism. Read SPEC.md's doc-comment adjacency rules and parallelism note before writing extraction code; both came from measured spikes and are easy to get wrong.
 
@@ -46,7 +46,7 @@ A CLI that writes a compact, searchable catalog of a codebase's public types and
   - `cache/`: per-file content hashes, so incremental builds only re-parse changed files.
 - **CLI:** `build [--quiet]` (incremental), `search <terms>` (keyword ranking for now; embeddings are an open question), `check [--base <ref>]` (CI coverage gate), `stats`.
 - **Performance targets** (these are hard requirements, because `build` runs at every session start): a cold build of toodoo in under 15 s, and a warm no-change build in under 1 s.
-- **Claude Code plugin** (M2+): a SessionStart hook that runs `codemap build --quiet`, a reuse-rule snippet for the user-level CLAUDE.md, a `reuse-scout` Haiku subagent limited to `codemap search`, a `/codemap-backfill` skill, and later an optional PreToolUse hook on Write.
+- **Claude Code plugin** (`plugin/`; marketplace at `.claude-plugin/marketplace.json`; validate with `claude plugin validate .`; test with `claude --plugin-dir ./plugin`): a SessionStart hook that runs `codemap build --quiet` and adds the reuse rule to the session, a `reuse-scout` Haiku subagent whose only search is the `codemap mcp` tool (plugin agents cannot narrow Bash), a `/codemap-backfill` skill, and later an optional PreToolUse hook on Write.
 
 ## Testing approach (planned)
 

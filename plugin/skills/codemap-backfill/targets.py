@@ -21,6 +21,7 @@ import argparse
 import collections
 import json
 import sys
+import tomllib
 from pathlib import Path
 
 
@@ -42,7 +43,11 @@ def main() -> None:
     args = parser.parse_args()
 
     root = args.root or find_root(Path.cwd())
-    data_file = root / ".codemap" / "codemap.json"
+    try:
+        out_dir = tomllib.loads((root / ".codemap.toml").read_text()).get("output", {}).get("dir", ".codemap")
+    except (OSError, tomllib.TOMLDecodeError):
+        out_dir = ".codemap"
+    data_file = root / out_dir / "codemap.json"
     if not data_file.is_file():
         sys.exit(f"targets.py: {data_file} is missing; run `codemap build` in {root}")
     types = [t for t in json.loads(data_file.read_text())["types"]
