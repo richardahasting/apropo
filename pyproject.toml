@@ -5,7 +5,18 @@ build-backend = "hatchling.build"
 [project]
 name = "apropo"
 version = "0.1.0.dev0"
-description = "A compact, searchable catalog of a codebase's public API, built from its own doc comments."
+description = "apropos for your codebase: a searchable map of its classes and methods, from their doc comments, so AI coding assistants reuse code instead of duplicating it."
+keywords = ["claude-code", "ai-coding", "code-search", "code-reuse", "tree-sitter", "semantic-search", "mcp", "documentation"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Software Development",
+]
 readme = "README.md"
 license = "GPL-3.0-only"
 requires-python = ">=3.11"
@@ -22,6 +33,11 @@ dependencies = [
 dev = ["pytest>=8"]
 # In-process embedder (ONNX, no PyTorch). Without it, vector search needs Ollama.
 local = ["fastembed>=0.9,<0.10"]
+
+[project.urls]
+Homepage = "https://github.com/richardahasting/apropo"
+Issues = "https://github.com/richardahasting/apropo/issues"
+Design = "https://github.com/richardahasting/apropo/blob/main/SPEC.md"
 
 [project.scripts]
 apropo = "apropo.cli:main"
