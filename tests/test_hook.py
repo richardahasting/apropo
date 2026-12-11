@@ -3,6 +3,7 @@
 import io
 import json
 import os
+import shutil
 from pathlib import Path
 
 import pytest
@@ -201,12 +202,55 @@ def test_hook_is_off_unless_the_repo_turns_it_on(repo, monkeypatch, capsys):
     assert run_hook(monkeypatch, capsys, payload(repo)) is None
 
 
-def test_the_files_repo_decides_not_the_sessions(repo, monkeypatch, capsys, tmp_path_factory):
-    # A session started in the main checkout writes into a worktree beside it.
-    elsewhere = tmp_path_factory.mktemp("main-checkout")
-    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(elsewhere))
-    out = run_hook(monkeypatch, capsys, {**payload(repo), "cwd": str(elsewhere)})
+def git(cwd, *args):
+    import subprocess
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "init.defaultBranch=main", *args],
+                   cwd=cwd, check=True, capture_output=True, timeout=30)
+
+
+@pytest.fixture
+def main_checkout(repo, tmp_path_factory, monkeypatch):
+    """``repo`` becomes a linked worktree of a main checkout, where the session started."""
+    main = tmp_path_factory.mktemp("main") / "toodoo"
+    main.mkdir()
+    git(main, "init", "-q")
+    git(main, "commit", "-q", "--allow-empty", "-m", "start")
+    for child in repo.iterdir():  # move the fixture into main; the worktree is then made where it was
+        shutil.move(child, main / child.name)
+    repo.rmdir()
+    git(main, "add", ".")
+    git(main, "commit", "-qm", "fixture")
+    git(main, "worktree", "add", "-q", "--detach", str(repo))
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(main))
+    return main
+
+
+def session_in(main, p):
+    return {**p, "cwd": str(main)}
+
+
+def test_a_session_in_the_main_checkout_is_checked_in_its_worktrees(repo, main_checkout, monkeypatch, capsys):
+    out = run_hook(monkeypatch, capsys, session_in(main_checkout, payload(repo)))
     assert out["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+def test_another_repos_config_does_not_switch_the_check_on(repo, monkeypatch, capsys, tmp_path_factory):
+    # `repo` is someone else's clone with the check on; the session lives elsewhere.
+    session = tmp_path_factory.mktemp("mine")
+    git(session, "init", "-q")
+    git(repo, "init", "-q")
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(session))
+    assert run_hook(monkeypatch, capsys, session_in(session, payload(repo))) is None
+
+
+def test_a_forged_worktree_link_is_not_trusted(repo, main_checkout, monkeypatch, capsys, tmp_path_factory):
+    # Any directory can claim to be a worktree; only the main checkout's git dir lists real ones.
+    forged = tmp_path_factory.mktemp("forged")
+    (forged / "src" / "p").mkdir(parents=True)
+    (forged / ".apropo.toml").write_text((repo / ".apropo.toml").read_text())
+    (forged / "src" / "p" / "Archiver.java").write_text(EXISTING)
+    (forged / ".git").write_text((repo / ".git").read_text())  # the real worktree's own link
+    assert run_hook(monkeypatch, capsys, session_in(main_checkout, payload(forged))) is None
 
 
 PRE_WRITE = Path(__file__).parent.parent / "plugin" / "hooks" / "pre-write.sh"

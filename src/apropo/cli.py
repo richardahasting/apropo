@@ -339,6 +339,15 @@ def _hook_vector_hits(config: Config, types: list[dict]):
     return hits
 
 
+def _session_repo(session_dir: Path, root: Path) -> bool:
+    """Whether the repo at ``root`` is the session's: it contains the session's
+    directory, or is another git worktree of the session's repository."""
+    from apropo.gitfiles import same_repository
+    session = os.path.normpath(os.path.abspath(session_dir))
+    return (Path(session).is_relative_to(os.path.normpath(os.path.abspath(root)))
+            or same_repository(Path(session), root))
+
+
 def _pre_write_hook(payload_text: str) -> int:
     """PreToolUse on Write: block a new file once if existing code looks like it does the same job.
 
@@ -356,13 +365,16 @@ def _pre_write_hook(payload_text: str) -> int:
         file_path, content = tool_input.get("file_path"), tool_input.get("content")
         if payload.get("tool_name") != "Write" or not isinstance(file_path, str) or not isinstance(content, str):
             return EXIT_OK
+        session_dir = Path(os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or ".")
         target = Path(file_path)
         if not target.is_absolute():
-            target = Path(payload.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or ".") / target
-        # The repo the file is going into, which needn't be the one the session
-        # started in: a session in the main checkout writes into its worktrees.
+            target = Path(payload.get("cwd") or session_dir) / target
+        # The repo the file is going into, which needn't be the checkout the
+        # session started in: a session in the main checkout writes into its
+        # worktrees. But only the session's own repo: a file dropped into some
+        # other directory must not switch on that directory's config.
         config_path = config_for_file(target)
-        if config_path is None:
+        if config_path is None or not _session_repo(session_dir, config_path.parent):
             return EXIT_OK
         config = load_config(config_path)
         if not config.write_check:
