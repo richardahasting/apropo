@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-M1–M3 done; M4 in progress. Done: Java, TypeScript/JavaScript and Python extractors, `apropo build` (cache, process pool, outputs), `search` (vectors via Ollama or a local model, keyword fallback), `embed`, `stats`, `setup`. Plugin: SessionStart hook (map + reuse rule), `reuse-scout` agent, `apropo mcp` search tool, `/apropo-backfill` skill. `check` (coverage gate plus `--base` new-code rule; design in SPEC.md, "The check"), running in toodoo's CI. Not yet: the write-time hook, module descriptions in INDEX.md. CommonJS (`module.exports`) is out of scope: the JS codebases are all ES modules. `SPEC.md` is the authoritative design and holds the milestones, risks, and open questions. Read it before starting any work.
+M1–M3 done; M4 in progress. Done: Java, TypeScript/JavaScript and Python extractors, `apropo build` (cache, process pool, outputs), `search` (vectors via Ollama or a local model, keyword fallback), `embed`, `stats`, `setup`. Plugin: SessionStart hook (map + reuse rule), `reuse-scout` agent, `apropo mcp` search tool, `/apropo-backfill` skill. `check` (coverage gate plus `--base` new-code rule; design in SPEC.md, "The check"), running in toodoo's CI. Write-time check (optional PreToolUse hook; SPEC.md, "The write-time check"), on trial in toodoo until its log is reviewed. Not yet: module descriptions in INDEX.md. CommonJS (`module.exports`) is out of scope: the JS codebases are all ES modules. `SPEC.md` is the authoritative design and holds the milestones, risks, and open questions. Read it before starting any work.
 
 Decided: **build** our own (see `docs/prior-art/aider-repomap.md`), in **Python**, with a **process pool** for parallelism. Read SPEC.md's doc-comment adjacency rules and parallelism note before writing extraction code; both came from measured spikes and are easy to get wrong.
 
@@ -46,7 +46,7 @@ A CLI that writes a compact, searchable catalog of a codebase's public types and
   - `cache/`: per-file content hashes, so incremental builds only re-parse changed files.
 - **CLI:** `build [--quiet]` (incremental), `search <terms>` (keyword ranking for now; embeddings are an open question), `check [--base <ref>]` (CI coverage gate), `stats`.
 - **Performance targets** (these are hard requirements, because `build` runs at every session start): a cold build of toodoo in under 15 s, and a warm no-change build in under 1 s.
-- **Claude Code plugin** (`plugin/`; marketplace at `.claude-plugin/marketplace.json`; validate with `claude plugin validate .`; test with `claude --plugin-dir ./plugin`): a SessionStart hook that runs `apropo build --quiet` and adds the reuse rule to the session, a `reuse-scout` Haiku subagent whose only search is the `apropo mcp` tool (plugin agents cannot narrow Bash), a `/apropo-backfill` skill, and later an optional PreToolUse hook on Write.
+- **Claude Code plugin** (`plugin/`; marketplace at `.claude-plugin/marketplace.json`; validate with `claude plugin validate .`; test with `claude --plugin-dir ./plugin`): a SessionStart hook that runs `apropo build --quiet` and adds the reuse rule to the session, a `reuse-scout` Haiku subagent whose only search is the `apropo mcp` tool (plugin agents cannot narrow Bash), a `/apropo-backfill` skill, and an optional PreToolUse hook on Write (the write check).
 
 ## Testing approach (planned)
 

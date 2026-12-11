@@ -86,6 +86,97 @@ def _save(config: Config, path: Path, embedder_id: str, store: dict[str, np.ndar
         raise
 
 
+MAX_WORKTREES = 32  # enough for any real repo; bounds the work if a repo lists thousands
+
+
+def _read_pointer(path: Path, prefix: str = "") -> str | None:
+    """The one-line path git keeps in ``path`` (a ``.git`` file, ``commondir``, ``gitdir``)."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        return None
+    if not text.startswith(prefix):
+        return None
+    return text[len(prefix):].strip() or None
+
+
+def _git_top(start: Path) -> Path | None:
+    """The checkout ``start`` lies in: the nearest directory above it with a ``.git``."""
+    for directory in (start, *start.parents):
+        if (directory / ".git").exists():
+            return directory
+    return None
+
+
+def _common_dir(top: Path) -> Path | None:
+    """The repository's shared git directory, from the checkout's ``.git`` dir or file."""
+    dot = top / ".git"
+    if dot.is_dir():
+        return dot
+    gitdir = _read_pointer(dot, "gitdir:")  # a linked worktree: .git is a file
+    if gitdir is None:
+        return None
+    gitdir_path = (top / gitdir) if not Path(gitdir).is_absolute() else Path(gitdir)
+    common = _read_pointer(gitdir_path / "commondir")
+    if common is None:
+        return None
+    return Path(os.path.normpath(gitdir_path / common))  # git writes it relative: ../..
+
+
+def worktree_outputs(config: Config) -> list[Path]:
+    """Where the other checkouts of this repo (git worktrees) keep their ``.apropo/``.
+
+    Read from git's own files rather than by running git: the repo may be
+    hostile, and its config can make git run commands.
+    """
+    top = _git_top(config.root)
+    common = _common_dir(top) if top else None
+    if top is None or common is None:
+        return []
+    tops = [] if common.name != ".git" else [common.parent]  # the main checkout (none if bare)
+    try:
+        linked = sorted((common / "worktrees").iterdir())[:MAX_WORKTREES]
+    except OSError:
+        linked = []
+    for entry in linked:
+        dot_git = _read_pointer(entry / "gitdir")  # the worktree's own .git file
+        if dot_git and Path(dot_git).is_absolute():
+            tops.append(Path(dot_git).parent)
+    inside = config.output_path.relative_to(top)
+    here = os.path.normpath(top)
+    return [t / inside for t in tops if os.path.normpath(t) != here]
+
+
+def borrow(config: Config, texts: list[str], embedder_id: str) -> int:
+    """Fill this index's gaps from other worktrees of the same repo; returns how many vectors it took.
+
+    Vectors are keyed by their text, so a new worktree of a cataloged repo
+    already has nearly all of its vectors in the checkout it branched from.
+    Copying them takes milliseconds; embedding them again takes a minute. A
+    brand-new index takes its floor from where its vectors came from; the next
+    ``update`` recalibrates it if anything still had to be embedded.
+    """
+    path = index_path(config.output_path, embedder_id)
+    store, floor = _load(path, embedder_id)
+    missing = {text_key(t) for t in texts} - store.keys()
+    taken = 0
+    for other in worktree_outputs(config):
+        if not missing:
+            break
+        theirs, their_floor = _load(index_path(other, embedder_id), embedder_id)
+        found = missing & theirs.keys()
+        if not found:
+            continue
+        store.update((k, theirs[k]) for k in found)
+        missing -= found
+        taken += len(found)
+        if floor is None:
+            floor = their_floor
+    if taken:
+        _save(config, path, embedder_id, store, floor)
+    return taken
+
+
 @dataclass
 class IndexState:
     total: int  # distinct texts the catalog needs
@@ -131,10 +222,15 @@ class UpdateResult:
     seconds: float
 
 
-def update(config: Config, texts: list[str], embedder: Embedder) -> UpdateResult:
-    """Embed every text that has no vector yet, drop vectors no text needs, save."""
+def update(config: Config, texts: list[str], embedder: Embedder, *, borrow_first: bool = True) -> UpdateResult:
+    """Embed every text that has no vector yet, drop vectors no text needs, save.
+
+    First takes what other worktrees already embedded, unless the caller just did.
+    """
     started = time.perf_counter()
     path = index_path(config.output_path, embedder.id)
+    if borrow_first:
+        borrow(config, texts, embedder.id)  # most of a new worktree's vectors already exist next door
     old, floor = _load(path, embedder.id)
     by_key = {text_key(t): t for t in texts}
     store = {k: v for k, v in old.items() if k in by_key}

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
@@ -50,6 +51,22 @@ def find_config(start: Path) -> Path | None:
     """Return the nearest ``.apropo.toml`` at or above ``start``, or None."""
     start = start.resolve()
     for directory in (start, *start.parents):
+        candidate = directory / CONFIG_NAME
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def config_for_file(file_path: Path) -> Path | None:
+    """The ``.apropo.toml`` of the repo a file belongs to: the nearest one above it.
+
+    Lexical, unlike ``find_config``: the walk follows the path as written, not
+    where symlinks point, and the file (and its directories) need not exist yet.
+    A worktree finds its own config this way, whichever checkout the session
+    started in.
+    """
+    path = Path(os.path.normpath(os.path.abspath(file_path)))
+    for directory in path.parents:
         candidate = directory / CONFIG_NAME
         if candidate.is_file():
             return candidate

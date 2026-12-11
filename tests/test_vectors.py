@@ -1,6 +1,7 @@
 import http.server
 import json
 import shutil
+import subprocess
 import sys
 import threading
 import zlib
@@ -205,6 +206,64 @@ def test_corrupt_or_pickled_index_is_ignored(repo):
              keys=np.array([object()], dtype=object), vecs=np.zeros((1, DIM)))
     assert vectors._load(path, FakeEmbedder.id) == ({}, None)
     assert vectors.update(config, texts(cands), FakeEmbedder()).embedded > 0
+
+
+def git(cwd, *args):
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "init.defaultBranch=main", *args],
+                   cwd=cwd, check=True, capture_output=True)
+
+
+@pytest.fixture
+def worktree(repo, tmp_path_factory):
+    """``repo`` as a git repo's main checkout, plus a linked worktree of it."""
+    (repo / ".gitignore").write_text(".apropo/\n")
+    git(repo, "init", "-q")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "fixture")
+    wt = tmp_path_factory.mktemp("wt") / "feature"
+    git(repo, "worktree", "add", "-q", "--detach", str(wt))
+    return wt
+
+
+def test_worktrees_find_each_others_output_dirs(repo, worktree):
+    main = load_config(repo / ".apropo.toml")
+    linked = load_config(worktree / ".apropo.toml")
+    assert vectors.worktree_outputs(main) == [worktree / ".apropo"]
+    assert vectors.worktree_outputs(linked) == [repo / ".apropo"]
+
+
+def test_a_new_worktree_borrows_vectors_instead_of_embedding(repo, worktree, monkeypatch):
+    config, cands = built(repo)
+    vectors.update(config, texts(cands), FakeEmbedder())
+    floor = vectors.matrix(config, texts(cands), FakeEmbedder.id).floor
+
+    monkeypatch.chdir(worktree)
+    shape = worktree / "src/com/example/shapes/Shape.java"
+    shape.write_text(shape.read_text().replace("A generic holder.", "A generic holder for figures."))
+    wt_config, wt_cands = built(worktree)
+    embedder = FakeEmbedder()
+    assert vectors.borrow(wt_config, texts(wt_cands), embedder.id) == len(set(texts(wt_cands))) - 1
+    assert vectors.matrix(wt_config, texts(wt_cands), embedder.id).floor == floor  # until recalibrated
+    assert vectors.update(wt_config, texts(wt_cands), embedder).embedded == 1  # only the edited entry
+    assert vectors.matrix(wt_config, texts(wt_cands), embedder.id).matrix is not None
+
+
+def test_write_check_embeds_a_small_gap_itself_and_leaves_a_large_one(repo, fake, monkeypatch):
+    config, cands = built(repo)
+    types = load_catalog(config.output_path)["types"]
+    monkeypatch.setattr(cli, "HOOK_EMBED_MAX", 5)
+    spawned = len(fake.spawned)  # build already queued one
+    assert cli._hook_vector_hits(config, types)(["polygon"]) is None
+    assert len(fake.spawned) == spawned + 1 and fake.documents == 0
+    monkeypatch.setattr(cli, "HOOK_EMBED_MAX", len(cands))
+    hits, floor = cli._hook_vector_hits(config, types)(["polygon"])
+    assert hits[0].title.startswith("Shape") and floor is not None
+
+
+def test_outside_git_there_is_nothing_to_borrow(repo):
+    config, cands = built(repo)
+    assert vectors.worktree_outputs(config) == []
+    assert vectors.borrow(config, texts(cands), FakeEmbedder.id) == 0
 
 
 def test_calibrated_floor_marks_weak_matches(repo):

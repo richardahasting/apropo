@@ -10,7 +10,7 @@ from pathlib import Path
 
 from apropo import __version__
 from apropo.build import build
-from apropo.config import Config, ConfigError, find_config, load_config
+from apropo.config import Config, ConfigError, config_for_file, find_config, load_config
 from apropo.extract import GrammarUnavailable, load_grammars
 from apropo.render import ensure_real_dir, load_catalog
 from apropo.search import candidates, entry_texts, format_hits, looks_like_identifier, search, vector_search
@@ -23,6 +23,9 @@ EXIT_USAGE = 2
 # A search embeds up to this many new entries itself (a few seconds at most);
 # more than that goes to a background job, and this search uses keywords.
 INLINE_EMBED_MAX = 256
+# The write check embeds fewer: about 1.5 s. Typically the entries merged since
+# the checkout a new worktree borrowed its vectors from (30 on toodoo).
+HOOK_EMBED_MAX = 64
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -242,6 +245,27 @@ def _spawn_embed(config: Config) -> None:
         os.close(log)
 
 
+def _ready_matrix(config: Config, texts: list[str], embedder, inline_max: int):
+    """The index's matrix, after filling small gaps; ``matrix`` is None if the gaps were too big.
+
+    First copies what the repo's other worktrees already have: a new worktree
+    would otherwise search by keyword, and the write check stay silent, until a
+    background embed finished (about a minute on toodoo). Then embeds what is
+    still missing if that is at most ``inline_max`` entries.
+    """
+    vectors = _vectors()
+    loaded = vectors.matrix(config, texts, embedder.id)
+    if loaded.matrix is None:
+        with vectors.exclusive(config) as mine:  # not mine: an embed is running; don't race it
+            if mine:
+                if vectors.borrow(config, texts, embedder.id):
+                    loaded = vectors.matrix(config, texts, embedder.id)
+                if loaded.matrix is None and loaded.missing <= inline_max:
+                    vectors.update(config, texts, embedder, borrow_first=False)
+                    loaded = vectors.matrix(config, texts, embedder.id)
+    return loaded
+
+
 def _vector_hits(config: Config, types: list[dict], terms: list[str], limit: int, notes=None):
     """Rank by vectors, or return None (after saying why) to fall back to keywords."""
     try:
@@ -251,16 +275,9 @@ def _vector_hits(config: Config, types: list[dict], terms: list[str], limit: int
         return None
     if embedder is None:
         return None
-    vectors = _vectors()
     cands = candidates(types)
-    texts = [c.text for c in cands]
     try:
-        loaded = vectors.matrix(config, texts, embedder.id)
-        if loaded.matrix is None and loaded.missing <= INLINE_EMBED_MAX:
-            with vectors.exclusive(config) as mine:
-                if mine:
-                    vectors.update(config, texts, embedder)
-            loaded = vectors.matrix(config, texts, embedder.id)
+        loaded = _ready_matrix(config, [c.text for c in cands], embedder, INLINE_EMBED_MAX)
         if loaded.matrix is None:
             _spawn_embed(config)
             _note(f"the vector index is missing {loaded.missing} entries and is being built in the background; "
@@ -301,8 +318,8 @@ def _search(config: Config, terms: list[str], limit: int, *, keyword_only: bool 
 def _hook_vector_hits(config: Config, types: list[dict]):
     """``vector_hits`` for the write check: (hits, floor) from an up-to-date index, or None.
 
-    Never embeds the catalog inline (a hook must be fast): a stale index just
-    starts the background embed, and the check stays quiet this time.
+    Embeds at most a few dozen entries inline (a hook must be fast): an index
+    further behind starts the background embed, and the check stays quiet this time.
     """
     try:
         embedder = _embedder_for(load_embedder_settings())
@@ -311,7 +328,7 @@ def _hook_vector_hits(config: Config, types: list[dict]):
     if embedder is None:
         return lambda terms: None
     cands = candidates(types)
-    loaded = _vectors().matrix(config, [c.text for c in cands], embedder.id)
+    loaded = _ready_matrix(config, [c.text for c in cands], embedder, HOOK_EMBED_MAX)
     if loaded.matrix is None:
         _spawn_embed(config)
         return lambda terms: None
@@ -340,9 +357,11 @@ def _pre_write_hook(payload_text: str) -> int:
         if payload.get("tool_name") != "Write" or not isinstance(file_path, str) or not isinstance(content, str):
             return EXIT_OK
         target = Path(file_path)
-        # The session's repo, as the plugin's shell wrapper found it (not the
-        # file's directory: find_config resolves symlinks).
-        config_path = find_config(Path(os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or "."))
+        if not target.is_absolute():
+            target = Path(payload.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or ".") / target
+        # The repo the file is going into, which needn't be the one the session
+        # started in: a session in the main checkout writes into its worktrees.
+        config_path = config_for_file(target)
         if config_path is None:
             return EXIT_OK
         config = load_config(config_path)
@@ -351,7 +370,7 @@ def _pre_write_hook(payload_text: str) -> int:
         catalog = _fresh_catalog(config, notes=[])
         if catalog is None:
             return EXIT_OK
-        findings = new_file_findings(config, file_path, content, _hook_vector_hits(config, catalog["types"]))
+        findings = new_file_findings(config, str(target), content, _hook_vector_hits(config, catalog["types"]))
         rel = repo_relative(config, target)
         if findings is None or rel is None:
             return EXIT_OK

@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -198,6 +199,57 @@ def test_hook_denies_once_with_the_candidates_then_lets_the_write_through(repo, 
 def test_hook_is_off_unless_the_repo_turns_it_on(repo, monkeypatch, capsys):
     (repo / ".apropo.toml").write_text(CONFIG)
     assert run_hook(monkeypatch, capsys, payload(repo)) is None
+
+
+def test_the_files_repo_decides_not_the_sessions(repo, monkeypatch, capsys, tmp_path_factory):
+    # A session started in the main checkout writes into a worktree beside it.
+    elsewhere = tmp_path_factory.mktemp("main-checkout")
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(elsewhere))
+    out = run_hook(monkeypatch, capsys, {**payload(repo), "cwd": str(elsewhere)})
+    assert out["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+PRE_WRITE = Path(__file__).parent.parent / "plugin" / "hooks" / "pre-write.sh"
+
+
+@pytest.fixture
+def wrapper(tmp_path_factory, monkeypatch):
+    """Run plugin/hooks/pre-write.sh with a stand-in ``apropo`` that records what reached it."""
+    bin_dir = tmp_path_factory.mktemp("bin")
+    record = bin_dir / "record"
+    fake = bin_dir / "apropo"
+    fake.write_text(f'#!/bin/sh\n{{ pwd; cat; }} > "{record}"\n')
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:/usr/bin:/bin")
+
+    def run(stdin, session_dir):
+        import subprocess
+        record.unlink(missing_ok=True)
+        done = subprocess.run(["bash", str(PRE_WRITE)], input=stdin, text=True, capture_output=True,
+                              env={**os.environ, "CLAUDE_PROJECT_DIR": str(session_dir)}, timeout=30)
+        assert done.returncode == 0
+        return record.read_text().split("\n", 1) if record.exists() else None
+    return run
+
+
+def test_wrapper_hands_a_worktree_file_to_apropo_from_its_repo(repo, wrapper, tmp_path_factory):
+    text = json.dumps(payload(repo))
+    cwd, stdin = wrapper(text, tmp_path_factory.mktemp("main-checkout"))
+    assert cwd == str(repo) and stdin == text
+
+
+@pytest.mark.parametrize("case", ["write check off", "outside any repo", "relative path", "escaped path"])
+def test_wrapper_starts_nothing_when_there_is_nothing_to_check(repo, wrapper, case, tmp_path_factory):
+    p = payload(repo)
+    if case == "write check off":
+        (repo / ".apropo.toml").write_text(CONFIG)
+    elif case == "outside any repo":
+        p["tool_input"]["file_path"] = str(tmp_path_factory.mktemp("plain") / "X.java")
+    elif case == "relative path":
+        p["tool_input"]["file_path"] = "src/p/CardHider.java"
+    else:
+        p["tool_input"]["file_path"] = str(repo / 'src/p/Card"Hider.java')
+    assert wrapper(json.dumps(p), repo) is None
 
 
 @pytest.mark.parametrize("bad", ["", "not json", "[]", json.dumps({"tool_name": "Write", "tool_input": {}})])

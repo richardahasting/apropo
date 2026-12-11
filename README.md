@@ -235,6 +235,7 @@ Both lint every public item, not just new ones. In a codebase that isn't documen
 - **"(no close matches; the nearest entries are below, probably unrelated)":** nothing scored clearly above an off-topic query. Rephrase in terms of what the code does, or try `--keyword` for names.
 - **Lots of `(no summary)`:** the map is only as good as the doc comments. `apropo stats` lists the modules with the most gaps; `/apropo-backfill` drafts them.
 - **The plugin seems inactive:** it only acts in repos with `.apropo.toml`, and it needs the `apropo` CLI on the `PATH` of the shell Claude Code runs in.
+- **The write check never fires:** Claude Code loads hooks when a session starts, so a session that was already running when you installed or updated the plugin doesn't have it; start a new one. It also stays quiet until the repo has a vector index (a new worktree copies one from the repo's other checkouts), and it only looks at files that don't exist yet, inside a configured `[[source]]`.
 
 ## FAQ
 
